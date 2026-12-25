@@ -6,7 +6,9 @@ Northline adds 170 vehicles, a fuel pump and two service lifts to Sandbox in s&b
 
 ## Source snapshot
 
-**Workshop release 2026-12-25** (UTC+03:00) · Steam manifest `3552405317086889377` · Tested with s&box 26.12.18
+**Workshop release 2026-12-26** (UTC+03:00) · Steam manifest `1428596590108775846` · Tested with s&box 26.12.18
+
+Motorcycles now support front and rear wheel tuning on the service lift. Trailing wheels follow the rear axle. For [additional axles](../docs/Other-Vehicles.md#additional-axles), enable `ShowExtraWheels` to apply the nearest axle’s settings. [Seat transfers](../docs/NLWDrive.md) work in both directions between `NLWSeat` and `Sandbox.BaseChair`. Thanks to [Blackterio](https://github.com/Blackterio) for [#9](https://github.com/dispersivia-oss/northline-devkit/pull/9) and [#13](https://github.com/dispersivia-oss/northline-devkit/pull/13).
 
 This editable project matches the [Northline Vehicles release on Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3856802766). Open **Q → Northline → Settings → General → Interface** and turn off **Show vehicle HUD** to hide gauges, prompts and weapon sights. The setting is saved per player. **Keymap**, **Camera** and **Audio** now have their own tabs under **Settings**. Hosts also have a **Server** tab.
 
@@ -129,7 +131,7 @@ Open **Q → Northline → Service → Military workshop**. Drive a regular car 
 
 Open **Q → Northline** and choose a vehicle from the full list or by class. The pump and both lifts appear under **Service**. If the tab is missing, verify that the host enabled the add-on in the current Sandbox session. Restart the session after updating so cached vehicle settings reload. Vehicles are also available through **Q → Entities → Vehicles**.
 
-Tap **E** by a door to enter. Hold **E** to open or close it. Drive with **WASD**, hold **Shift** for full throttle and press **Space** for the handbrake. **B** or **V** switches between the cabin and chase cameras. Press **1–5** to move to an available seat.
+Tap **E** by a door to enter. Hold **E** to open or close it. Drive with **WASD**, hold **Shift** for full throttle and press **Space** for the handbrake. **B** or **V** switches between the cabin and chase cameras. Press **1–9** or choose a free seat in the radial menu, including seats without their own door. Use the menu for the tenth seat.
 
 - **H** sounds the horn on ordinary road vehicles. Use **I** and **P** for the indicators and **O** for the hazard lights.
 - Tap the flashlight key for headlights. Hold it to switch between low and high beams.
@@ -201,6 +203,8 @@ Service uses no in-game currency. The server verifies the driver and the occupie
 - **Lights and neon** offers five neon modes, separate colors for neon, headlights and taillights, and headlight brightness. The headlights come on for inspection. Leaving the section restores the previous light mode.
 
 ### Wheels and suspension
+
+Motorcycles have separate front and rear wheel settings. Spacers and hydraulics are unavailable on motorcycles. The trailing axle on a truck takes the rear wheel settings. When an add-on enables `ShowExtraWheels`, additional wheels use the closest main axle's settings. For a complete custom wheel outside the catalog, choosing one part fits a matching pair. You can then customize each part separately. Reset both rims and tires to restore the original model.
 
 - Choose an axle or both axles. Under **Rims**, open **Rim model**. **W/S** moves the cursor, **Z/X** moves one row and **Enter** installs the selected rims. **A/D** immediately installs the neighboring option. **F** and **R** mark front and rear. Diameter and spacers apply to the selected axle. Ride height applies to the whole vehicle.
 - **Hydraulics** offers 10, 19 or 27 cm of travel. Choose **Lower**, **Center** or **Higher**. Hold **Num 8/2** for the front or rear axle and **Num 4/6** for the left or right side.

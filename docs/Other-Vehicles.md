@@ -75,7 +75,7 @@ Follow [Vehicle-Setup.md](Vehicle-Setup.md) for bodywork, suspension, materials,
 
 #### Additional axles
 
-Use the latest [Northline Vehicles subscription](https://steamcommunity.com/sharedfiles/filedetails/?id=3856802766) for `ExtraAxles` and mixed chair transfers. Existing four-wheel and tandem projects can omit the field.
+Use [Northline Vehicles](https://steamcommunity.com/sharedfiles/filedetails/?id=3856802766) from 2026-12-26 (Steam manifest `1428596590108775846`) or later for `ExtraAxles`, `ShowExtraWheels` and transfers between different seat types. Existing four-wheel and tandem projects can omit the field.
 
 For an 8×6 truck with its main rear axle at X = −40 inches and a trailing axle at X = −140, place the middle axle at X = −90. Enter its **local X coordinate from the vehicle root** once for both wheels. Only `TrailingAxle` uses a spacing.
 
