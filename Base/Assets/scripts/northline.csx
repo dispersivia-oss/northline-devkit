@@ -2446,8 +2446,10 @@ private void PoseBikeWheel(int i,NLWSuspensionPose pose)
 
 [Property] public float TrailingAxle {get;set;}
 [Property] public Model[] TrailingWheelModels {get;set;}
-[Property, Description("Positions along the vehicle, in inches from the root, of axles beyond the four main wheels and the trailing axle. They carry weight with the nearest main axle. Their wheel models are up to the vehicle.")]
+[Property, Description("Extra axle positions in inches along local X from the vehicle root. Each shares the spring of the nearest main axle.")]
 public float[] ExtraAxles {get;set;}
+[Property, Description("Draw wheels for ExtraAxles using the nearest axle's workshop settings. Leave this off if the vehicle supplies its own wheel visuals.")]
+public bool ShowExtraWheels {get;set;}
 private bool HasExtraAxles => ExtraAxles!=null && ExtraAxles.Length>0;
 [Sync(SyncFlags.FromHost)] private Vector4 AxleRise {get;set;}
 private NLWWheelContact _extraContact;
@@ -2461,13 +2463,18 @@ private float AddExtraAxles(int i,SceneTrace trace,NLWWheelContact contact,Vecto
     float middle=WheelAnchorOffset.x;
     float full=radius+reach;
     float total=(contact.Hit?contact.Distance:full)*count;
+    bool capture=ShowExtraWheels && ExtraAxles.Length>1 && !Networking.IsDedicatedServer;
+    if(capture && (_extraDrops==null || _extraDrops.Length!=ExtraAxles.Length*2))
+        _extraDrops=new float[ExtraAxles.Length*2];
     for(int k=0;k<ExtraAxles.Length;k++)
     {
         if((ExtraAxles[k]>middle)!=(i<2))continue;
         if(_extraContact==null)_extraContact=new NLWWheelContact();
         var extra=NLWGround.SweepFiltered(trace,anchor+forward*((ExtraAxles[k]-mount)*scale),down,axle,radius,width,reach,bump,previous,_extraContact);
         count++;
-        total+=extra.Hit?extra.Distance:full;
+        float distance=extra.Hit?extra.Distance:full;
+        total+=distance;
+        if(capture)_extraDrops[2*k+i%2]=(distance-radius)/scale;
         if(!extra.Hit)continue;
         if(!contact.Hit)
         {
@@ -2482,6 +2489,7 @@ private float AddExtraAxles(int i,SceneTrace trace,NLWWheelContact contact,Vecto
     }
     loadPoint=touching>0?points/touching:contact.Point;
     contact.Distance=total/count;
+    if(capture)_extraSpringDrop[i]=(contact.Distance-radius)/scale;
     return contact.Distance;
 }
 internal Model TrailingModel(int side)
@@ -3902,7 +3910,7 @@ private void RoadJets()
 	[Property] public Vector3 FrameGeometry { get; set; }
 	[Property] public Vector3 FrameAnchor { get; set; }
 	private int _mergeIndex;
-	protected override void OnDisabled() { ClearTow(); if(HoverCar || RocketCar)StopRoadJets(); if(!IsRoadVehicle){DisableCraft();return;} ReleaseWater(); _fitReady=false; _flatPatchMask=0; WakeFromParking(); _lastViewLevel=-1; _parkPanels=null;
+	protected override void OnDisabled() { ClearTow(); ClearExtraWheels(); if(HoverCar || RocketCar)StopRoadJets(); if(!IsRoadVehicle){DisableCraft();return;} ReleaseWater(); _fitReady=false; _flatPatchMask=0; WakeFromParking(); _lastViewLevel=-1; _parkPanels=null;
 		RestoreChassisCollider(); ClearFuelSpills(); RemoveStruts(); ClearLinks(); ClearTreadHulls(); }
 	private GameObject _hulls;
 	private ModelCollider _chassisCollider;
@@ -5959,6 +5967,7 @@ internal void BindTireSoil(ModelRenderer part,int wheel)
 
 protected override void OnDestroy()
 {
+    ClearExtraWheels();
     _soilPixels?.Dispose();
     _soilPixels=null;
     _soilMap?.Dispose();
@@ -6399,7 +6408,6 @@ protected override void OnDestroy()
 				float own=contact.Hit?contact.Distance:radius+reach;
 				float shared=AddExtraAxles(i,wheelTrace,contact,anchor,forward,down,axle,radius,width,reach,bump+sunk,
 					radius-bump-sunk,scale,wheelsOnSpring,touchingPoints,touchingWheels,out loadPoint);
-				// With a trailing axle, own is already the average of the pair.
 				if(tandem && !front)
 				{
 					float half=i==2?articulation.x:articulation.y;
@@ -6610,7 +6618,6 @@ protected override void OnDestroy()
 				var forceAtTire=normalAtWheel*load+traction;
 				if ( extraAxles )
 				{
-					// The whole group carries the weight, but the main wheel keeps steering and driving where it is.
 					wheelBody.ApplyForceAt(tirePoint + loadPoint - pointAtWheel,normalAtWheel*load);
 					wheelBody.ApplyForceAt(tirePoint,traction);
 				}
@@ -6900,6 +6907,7 @@ protected override void OnDestroy()
 			wheel.LocalTransform = new Transform( suspension.Hub, suspension.Knuckle * Rotation.FromAxis( Vector3.Left, _wheelSpin[i] ), wheel.LocalScale ); if(fold)FoldWheel(wheel,i,suspension.Hub); if(tandem)PoseTandem( wheel, i );
 			if(HasExtraAxles && !(tandem && i>=2))wheel.LocalPosition+=Vector3.Up*AxleRise[i];
 		}
+		if(ShowExtraWheels || _extraTires!=null)PoseExtraWheels();
 	}
 
 
@@ -7065,6 +7073,97 @@ protected override void OnDestroy()
 		if(_suspensionVisuals==null)return;
 		foreach(var item in _suspensionVisuals)if(item.IsValid())item.Destroy();
 	}
+	private ModelRenderer[] _extraTires;
+private float[] _extraDrops;
+private Vector4 _extraSpringDrop;
+
+internal int ExtraWheelIndex(int axle,int side) => (ExtraAxles[axle]>WheelAnchorOffset.x?0:2)+side;
+internal ModelRenderer ExtraTire(int axle,int side)
+{
+    if(!ShowExtraWheels || _extraTires==null || axle<0 || axle>=_extraTires.Length/2 || side<0 || side>1)return null;
+    return _extraTires[2*axle+side];
+}
+
+private void ClearExtraWheels(bool keepDrops=false)
+{
+    if(_extraTires!=null)
+        foreach(var tire in _extraTires)
+            if(tire.IsValid())tire.GameObject.Destroy();
+    _extraTires=null;
+    if(!keepDrops)_extraDrops=null;
+}
+
+private float ExtraWheelHeight(int i,int slot,int count,float offset,GameObject wheel)
+{
+    if(Deployment>0f || (Service.IsValid() && Service.Dock.IsValid()))return 0f;
+    if(count==1)
+    {
+        float trailing=i<2 || !HasTandem?0f:i==2?TandemTravel.x:TandemTravel.y;
+        return trailing-2f*AxleRise[i];
+    }
+    if(Networking.IsHost && _extraDrops!=null && _extraDrops.Length==_extraTires.Length)
+        return _extraSpringDrop[i]-AxleRise[i]-_extraDrops[slot];
+    var pose=WorldTransform;
+    float scale=MathF.Max(.1f,MathF.Abs(pose.Scale.z));
+    float radius=DisplayRadius(i)*scale*(IsTireFlat(i)?TireRadiusFactor(i):1f);
+    float width=MathF.Max(1f,i<2?_frontWidth:_rearWidth)*scale;
+    float travel=MathF.Max(1f,SuspensionLength);
+    float bump=Handling.BumpTravel*scale+TireSinkFraction[i]*2f*radius;
+    var anchor=pose.PointToWorld(WheelAnchor(i)+Vector3.Forward*offset);
+    var trace=Scene.Trace.IgnoreGameObjectHierarchy(GameObject.Root).WithoutTags(WheelTraceTags);
+    if(_extraContact==null)_extraContact=new NLWWheelContact();
+    var hit=NLWGround.SweepFiltered(trace,anchor,-pose.Up,wheel.WorldRotation.Left,radius,width,travel*scale,bump,radius-bump,_extraContact);
+    return WheelDrops[i]*travel-AxleRise[i]-(hit.Hit?(hit.Distance-radius)/scale:travel);
+}
+
+private void PoseExtraWheels()
+{
+    if(!ShowExtraWheels || !HasExtraAxles || Tracked || IsBike || IsQuad || Networking.IsDedicatedServer)
+    {
+        if(_extraTires!=null)ClearExtraWheels();
+        return;
+    }
+    int length=ExtraAxles.Length*2;
+    if(_extraTires==null || _extraTires.Length!=length)
+    {
+        if(_extraTires!=null)ClearExtraWheels(true);
+        _extraTires=new ModelRenderer[length];
+    }
+    int front=0;
+    for(int k=0;k<ExtraAxles.Length;k++)
+        if(ExtraAxles[k]>WheelAnchorOffset.x)front++;
+    for(int slot=0;slot<length;slot++)
+    {
+        int k=slot/2;
+        int i=ExtraWheelIndex(k,slot%2);
+        var target=_extraTires[slot];
+        var wheel=i<Wheels.Length?Wheels[i]:null;
+        var source=wheel.IsValid() && wheel.Enabled?wheel.GetComponentInChildren<ModelRenderer>():null;
+        if(!source.IsValid() || !source.Model.IsValid() || source.Model.IsError)
+        {
+            if(target.IsValid())target.GameObject.Enabled=false;
+            continue;
+        }
+        if(!target.IsValid())
+        {
+            var obj=Scene.CreateObject(false);
+            obj.Name=slot%2==0?"Northline extra left":"Northline extra right";
+            obj.Flags|=GameObjectFlags.NotNetworked|GameObjectFlags.NotSaved;
+            obj.SetParent(wheel.Parent,false);
+            target=obj.Components.Create<ModelRenderer>();
+            _extraTires[slot]=target;
+        }
+        if(target.Model!=source.Model)target.Model=source.Model;
+        target.Tint=source.Tint;
+        target.LodOverride=source.LodOverride;
+        target.WorldTransform=source.WorldTransform;
+        float x=ExtraAxles[k]-_fittedAnchors[i].x;
+        float z=ExtraWheelHeight(i,slot,i<2?front:ExtraAxles.Length-front,x,wheel);
+        target.LocalPosition+=new Vector3(x,0f,z);
+        target.GameObject.Enabled=true;
+    }
+}
+
 	private ModelRenderer[] _trailingTires;
 
 	private void PoseTandem( GameObject wheel, int index )
@@ -7093,6 +7192,7 @@ protected override void OnDestroy()
 		var rise = HasExtraAxles ? AxleRise[index] : tilt;
 		wheel.LocalPosition += Vector3.Up * rise;
 		var trailing = TrailingModel(side) ?? source.Model;
+		if(Service.IsValid() && Service.SplitWheel(index))trailing=source.Model;
 		if ( tire.Model != trailing ) tire.Model = trailing;
 		tire.Tint = source.Tint;
 		tire.LodOverride = source.LodOverride;
@@ -14636,8 +14736,8 @@ public sealed class NorthlineService : Component
 	[Property] public string CarTitle {get;set;}
 	[Property] public string PresetModel {get;set;}
 	private static readonly int[] AllSections=new int[]{8,20,3,1,2,4,21,5,6,7};
-	private static readonly int[] BikeSections=new int[]{8,20,1,2,4,6};
-	private int[] HomeSections=>FieldBay?FieldSections:_car.IsValid() && _car.IsBike?BikeSections:AllSections;
+	private static readonly int[] BikeServiceSections=new int[]{8,20,1,2,4,5,6};
+	private int[] HomeSections=>FieldBay?FieldSections:_car.IsValid() && _car.IsBike?BikeServiceSections:AllSections;
 	private int HomeIndex(int id) => Math.Max(0,Array.IndexOf(HomeSections,id));
 	[Property] public string[] Kits {get;set;}
 	[Property] public int[] Variants {get;set;}
@@ -15005,6 +15105,7 @@ public sealed class NorthlineService : Component
 		}
 		if(!WorkshopReady)return;
 		if(section!=Section || row<0 || (row>=Rows() && !(Section==2 && (action==16 || action==24) && row==Layer)))return;
+		if(HiddenBikeSetting(row))return;
 		if(action==61)
 		{
 			if(Section!=1 || color<0 || color>0xffffff)return;
@@ -15172,6 +15273,7 @@ public sealed class NorthlineService : Component
 		if(Axle!=1)value.y=Math.Clamp(MathF.Round(value.y*100f)+5*step,min,max)/100f;
 		return value;
 	}
+	private bool HiddenBikeSetting(int row) => Section==5 && (row==3 || row==6) && _car.IsBike;
 	
 	[Property, Hide, Sync(SyncFlags.FromHost)] public bool ReceiverInstalled {get;set;}
 	[Property, Hide, Sync(SyncFlags.FromHost)] public bool DoorAudio {get;set;}
@@ -16112,7 +16214,10 @@ public sealed class NorthlineService : Component
 		{
 			int slot=0;
 			while(slot<Rows() && SettingRow(slot)!=Page)slot++;
-			Page=SettingRow(Wrap(slot+(action==1?-1:1),Rows()));
+			int step=action==1?-1:1;
+			slot=Wrap(slot+step,Rows());
+			while(HiddenBikeSetting(SettingRow(slot)))slot=Wrap(slot+step,Rows());
+			Page=SettingRow(slot);
 			return;
 		}
 		if(action!=3 && action!=4 && action!=9)return;
@@ -16161,6 +16266,7 @@ public sealed class NorthlineService : Component
 		if(Section>=1 && Section<=4){Coats++;return;}
 		if(Section==5)
 		{
+			if(HiddenBikeSetting(Page))return;
 			if(Page==0) Axle=Wrap(Axle+d,3);
 			if(Page==1) OpenSection(10);
 			else if(Page==9)OpenSection(11);
@@ -16545,7 +16651,7 @@ public sealed class NorthlineService : Component
 		var ink=i<2?FrontInk:RearInk;
 		var text=(i<2?FrontLettering:RearLettering)??"";
 		bool changed=refresh || _shownWheel[i]!=renderer.Model || _wheelTarget[i]!=renderer;
-		if(!changed && _shownSpec[i]==spec && _shownInk[i]==ink && _shownText[i]==text){if(i>=2)UpdateTrailingWheel(i,renderer,false);return;}
+		if(!changed && _shownSpec[i]==spec && _shownInk[i]==ink && _shownText[i]==text){UpdateWheelCopies(i,renderer,false);return;}
 		bool enabled=spec!=Vector4.Zero || text.Length>0;
 		if(changed)
 		{
@@ -16579,7 +16685,7 @@ public sealed class NorthlineService : Component
 			int k=j*4;
 			FinishVector(renderer,"NorthlineLetters"+j,new Vector4(LetterMask(text,k),LetterMask(text,k+1),LetterMask(text,k+2),LetterMask(text,k+3)));
 		}
-		if(i>=2)UpdateTrailingWheel(i,renderer,true);
+		UpdateWheelCopies(i,renderer,true);
 	}
 
 	private int[] _beads;
@@ -16592,6 +16698,8 @@ public sealed class NorthlineService : Component
 	private float[] _seats;
 	private ModelRenderer[] _trailingTargets;
 	private ModelRenderer[] _trailingAlloys;
+	private ModelRenderer[] _extraTargets;
+	private ModelRenderer[] _extraAlloys;
 	internal bool Extreme(int index) => (index<2?FrontSpec.z:RearSpec.z)==8f;
 	internal float WidthFactor(int index) => (Extreme(index)?1.35f:1f)*FieldWidth;
 	internal float RimOverride(int index)
@@ -16619,8 +16727,10 @@ public sealed class NorthlineService : Component
 		if(Extreme(i))return .57f;
 		int tire=i<2?FrontTire:RearTire;
 		int slot=tire>0?tire:StockSlot(i,StockWheel(i));
+		if(slot==0)slot=MatchingDonor(i<2?Rims:RearRims);
 		return slot>0 && _beads!=null && slot<=_beads.Length?_beads[slot-1]*.01f:.72f;
 	}
+	private int MatchingDonor(int selected) => selected>0?selected:(_rimSlots!=null && _rimSlots.Length>1?_rimSlots[1]:0);
 	internal float RimSeat(int index)
 	{
 		float value=RimOverride(index);
@@ -16635,23 +16745,25 @@ public sealed class NorthlineService : Component
 		_tireKeys=new int[4];
 		_rimKeys=new int[4];
 		_seats=new float[4];
-		_trailingTargets=new ModelRenderer[2];
-		_trailingAlloys=new ModelRenderer[2];
 	}
 	internal bool SplitWheel(int i) => _tireKeys!=null && _tireKeys[i]!=0;
 	internal Model AssembleWheel(Model factory,ModelRenderer renderer,int i)
 	{
-		if(_stockSlots==null || !factory.IsValid() || factory.IsError || _car.IsBike || Networking.IsDedicatedServer)return factory;
+		if(_stockSlots==null || !factory.IsValid() || factory.IsError || Networking.IsDedicatedServer)return factory;
 		int stock=StockSlot(i,factory);
 		int rim=i<2?Rims:RearRims;
 		int tire=i<2?FrontTire:RearTire;
 		bool wide=Extreme(i);
-		if(rim==0)rim=stock;
-		if(tire==0)tire=stock;
+		bool original=rim==0 && tire==0 && !wide && RimOverride(i)==0f;
+		if(!original)
+		{
+			if(rim==0)rim=stock>0?stock:MatchingDonor(tire);
+			if(tire==0)tire=stock>0?stock:MatchingDonor(rim);
+		}
 		if(wide)tire=-1;
 		var alloy=_alloysByWheel[i];
-		if(stock==0 || (rim==stock && tire==stock && RimOverride(i)==0f) ||
-			rim<1 || rim>_beads.Length || tire>_beads.Length)
+		if(original || (rim==stock && tire==stock && RimOverride(i)==0f && !(i>=2 && _car.TrailingModel(i-2).IsValid())) ||
+			rim<1 || rim>_beads.Length || tire==0 || tire>_beads.Length)
 		{
 			if(alloy.IsValid())alloy.Enabled=false;
 			if(SplitWheel(i))renderer.MaterialOverride=null;
@@ -16732,18 +16844,58 @@ public sealed class NorthlineService : Component
 		copy.Enabled=true;
 		return copy;
 	}
-	internal void UpdateTrailingWheel(int i,ModelRenderer source,bool changed)
+	private ModelRenderer MirrorWheel(int i,ModelRenderer source,ModelRenderer target,ModelRenderer alloy)
+	{
+		CopyWheelFinish(source,target);
+		alloy=CopyAlloy(_alloysByWheel[i],target,alloy);
+		_car.BindTireSoil(target,i);
+		_car.BindTireSoil(alloy,i);
+		return alloy;
+	}
+	private void UpdateWheelCopies(int i,ModelRenderer source,bool changed)
+	{
+		if(i>=2)UpdateTrailingWheel(i,source,changed);
+		if(!_car.ShowExtraWheels || _car.ExtraAxles==null || _alloysByWheel==null)return;
+		int count=_car.ExtraAxles.Length*2;
+		if(_extraTargets==null || _extraTargets.Length!=count)
+		{
+			_extraTargets=new ModelRenderer[count];
+			_extraAlloys=new ModelRenderer[count];
+		}
+		int side=i%2;
+		for(int axle=0;axle<_car.ExtraAxles.Length;axle++)
+		{
+			if(_car.ExtraWheelIndex(axle,side)!=i)continue;
+			var target=_car.ExtraTire(axle,side);
+			int slot=axle*2+side;
+			if(!target.IsValid() || (!changed && _extraTargets[slot]==target))continue;
+			_extraTargets[slot]=target;
+			_extraAlloys[slot]=MirrorWheel(i,source,target,_extraAlloys[slot]);
+		}
+	}
+	private void UpdateTrailingWheel(int i,ModelRenderer source,bool changed)
 	{
 		var target=_car.TrailingTire(i);
-		if(!target.IsValid() || _trailingTargets==null)return;
+		if(!target.IsValid() || _alloysByWheel==null)return;
+		if(_trailingTargets==null)
+		{
+			_trailingTargets=new ModelRenderer[2];
+			_trailingAlloys=new ModelRenderer[2];
+		}
 		int side=i-2;
-		if(_car.TrailingModel(side).IsValid())return;
 		if(!changed && _trailingTargets[side]==target)return;
 		_trailingTargets[side]=target;
-		CopyWheelFinish(source,target);
-		_trailingAlloys[side]=CopyAlloy(_alloysByWheel[i],target,_trailingAlloys[side]);
-		_car.BindTireSoil(target,i);
-		_car.BindTireSoil(_trailingAlloys[side],i);
+		_trailingAlloys[side]=MirrorWheel(i,source,target,_trailingAlloys[side]);
+		if(!SplitWheel(i) && _car.TrailingModel(side).IsValid())target.MaterialOverride=null;
+	}
+	private void WheelCopyLoad(int i,Vector4 load)
+	{
+		if(i>=2 && _trailingTargets!=null && _trailingTargets[i-2].IsValid())
+			_trailingTargets[i-2].Attributes.Set("NorthlineLoad",load);
+		if(_extraTargets==null || !_car.ShowExtraWheels || _car.ExtraAxles==null)return;
+		for(int slot=i%2;slot<_extraTargets.Length && slot/2<_car.ExtraAxles.Length;slot+=2)
+			if(_extraTargets[slot].IsValid() && _car.ExtraWheelIndex(slot/2,i%2)==i)
+				_extraTargets[slot].Attributes.Set("NorthlineLoad",load);
 	}
 	internal void CopyLooseWheel(int i,ModelRenderer source,ModelRenderer target)
 	{
@@ -16778,6 +16930,13 @@ public sealed class NorthlineService : Component
 	}
 	internal void RimMud(int i)
 	{
+		if(_extraTargets!=null && _car.ShowExtraWheels && _car.ExtraAxles!=null)
+			for(int slot=i%2;slot<_extraTargets.Length && slot/2<_car.ExtraAxles.Length;slot+=2)
+			{
+				if(_car.ExtraWheelIndex(slot/2,i%2)!=i)continue;
+				_car.BindTireSoil(_extraTargets[slot],i);
+				_car.BindTireSoil(_extraAlloys[slot],i);
+			}
 		if(i>=2 && _trailingTargets!=null && _trailingTargets[i-2].IsValid())
 		{
 			_car.BindTireSoil(_trailingTargets[i-2],i);
@@ -17823,8 +17982,7 @@ public sealed class NorthlineService : Component
         if(fields.Length!=tail && fields.Length!=tail+1 && fields.Length<tail+3)return false;
         int frontTire=fields.Length>=tail+3?int.Parse(fields[tail+1]):0;
         int rearTire=fields.Length>=tail+3?int.Parse(fields[tail+2]):0;
-        if(frontTire<0 || rearTire<0 || frontTire>RimPaths.Length || rearTire>RimPaths.Length ||
-            (_car.IsBike && (frontTire!=0 || rearTire!=0)))return false;
+        if(frontTire<0 || rearTire<0 || frontTire>RimPaths.Length || rearTire>RimPaths.Length)return false;
         int equipment=fields.Length==tail?0:int.Parse(fields[tail]);
         if(equipment<0 || equipment>2 || (_car.IsBike && equipment!=0))return false;
 		var icons=new string[count];
@@ -21483,6 +21641,7 @@ if(path=="models/nlw_catalog/craft/nlw_rune_cheburek_shell.vmdl"){ _dashMount=ne
 		for(int slot=0;slot<Rows();slot++)
 		{
 			int k=SettingRow(slot);
+			if(HiddenBikeSetting(k))continue;
 			string group=GroupTitle(slot);
 			if(group!="")Line(menu,"category",group);
 			if(Section==5 && k==0){DrawAxes(menu);continue;}
@@ -21851,7 +22010,9 @@ if(path=="models/nlw_catalog/craft/nlw_rune_cheburek_shell.vmdl"){ _dashMount=ne
 	private Model StockWheel(int i) => _paint.StockWheel(i);
 	internal void FlexWheel(ModelRenderer renderer,int i)
 	{
-		renderer.Attributes.Set("NorthlineLoad",_car.WheelLoad(renderer,i));
+		var load=_car.WheelLoad(renderer,i);
+		renderer.Attributes.Set("NorthlineLoad",load);
+		if(_trailingTargets!=null || _extraTargets!=null)WheelCopyLoad(i,load);
 	}
 	private static readonly int[] FrontDonors=new int[]{0,64,48,104,35,9,16,28,97,17,43,86,60};
 	private static readonly int[] RearDonors=new int[]{0,64,48,104,35,9,16,29,97,17,43,86,60};
@@ -22469,7 +22630,7 @@ if(path=="models/nlw_catalog/craft/nlw_rune_cheburek_shell.vmdl"){ _dashMount=ne
 		if(Section==11 && (Page==1 || Page==2 || Page==3))return NLWText.Get("nlw.ui.56e5d0b81bf9");
 		if(Section==12)return NLWText.Get("nlw.ui.af91f261a2dc");
 		if(Section==5 && Page==6)return HydraulicHelp();
-		if(Section==5 && Page==2 && Axle==2)return NLWText.Get("nlw.ui.b42a4f3361e5");
+		if(Section==5 && Page==2 && Axle==2 && !_car.IsBike)return NLWText.Get("nlw.ui.b42a4f3361e5");
 		if(Section==5 && Page==5)return NLWText.Get("nlw.ui.325da6e7d8e0");
 		if(Section==5 && Page==7 && _car.DynamicCamber && !(Axle==2 && _car.LiveRearAxle))
 			return NLWText.Get("nlw.ui.bdbe9a6aa484");
@@ -22780,6 +22941,7 @@ if(path=="models/nlw_catalog/craft/nlw_rune_cheburek_shell.vmdl"){ _dashMount=ne
 			var spacers=_car.WheelSpacers;
 			float d=row==3?.5f*step:0f;
 			AxleMeters(NLWText.Get("nlw.ui.a06ce0c448bb"),sizes,NextTireSizes(row==2?step:0),150f);
+			if(_car.IsBike)return;
 			Meter(NLWText.Get("nlw.ui.85c39c2c0d9f"),NLWText.Get("nlw.ui.77b68095e9e7"),spacers.x*25.4f,(Axle==2?spacers.x:Math.Clamp(spacers.x+d,-1f,3.5f))*25.4f,100f,false);
 			Meter(NLWText.Get("nlw.ui.5accd4e399c6"),NLWText.Get("nlw.ui.77b68095e9e7"),spacers.y*25.4f,(Axle==1?spacers.y:Math.Clamp(spacers.y+d,-1f,3.5f))*25.4f,100f,false);
 			return;
@@ -22790,7 +22952,7 @@ if(path=="models/nlw_catalog/craft/nlw_rune_cheburek_shell.vmdl"){ _dashMount=ne
 			float cm=_car.HydraulicStroke;
 			int kit=Wrap((cm<=0f?0:cm<15f?1:cm<23f?2:3)+step,4);
 			Meter(NLWText.Get("nlw.ui.2796efbe821b"),NLWText.Get("nlw.ui.77b68095e9e7"),Ride*25.4f,(row==4?Math.Clamp(Ride+step,-3f,4f):Ride)*25.4f,110f,false);
-			Meter(NLWText.Get("nlw.ui.3fbd72c3f81a"),NLWText.Get("nlw.ui.20a6cb2fb3b3"),cm,row!=6?cm:kit==0?0f:kit==1?10f:kit==2?19f:27f,28f,false);
+			if(!_car.IsBike)Meter(NLWText.Get("nlw.ui.3fbd72c3f81a"),NLWText.Get("nlw.ui.20a6cb2fb3b3"),cm,row!=6?cm:kit==0?0f:kit==1?10f:kit==2?19f:27f,28f,false);
 		}
 		else AxleMeters(NLWText.Get("nlw.ui.36e824f56ee3"),springs,row==7?AdjustAxle(springs,step,70,150):springs,150f);
 	}
@@ -22944,7 +23106,7 @@ if(path=="models/nlw_catalog/craft/nlw_rune_cheburek_shell.vmdl"){ _dashMount=ne
 		else if(Section==3 || Section==9)DrawCatalog(menu,safe);
 		else if(Section==12)DrawLettering(menu);
 		else DrawSettings(menu);
-		if(Section==5 && _car.HydraulicStroke>0f)
+		if(Section==5 && !_car.IsBike && _car.HydraulicStroke>0f)
 		{
 			var suspension=Box(menu,"options");
 			Option(suspension,NLWText.Get("nlw.ui.443c49da2a36"),false,23,6,-1);

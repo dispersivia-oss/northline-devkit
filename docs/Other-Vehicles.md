@@ -46,7 +46,8 @@ Follow [Vehicle-Setup.md](Vehicle-Setup.md) for bodywork, suspension, materials,
 
 1. Match the body renderer and `Sandbox.ModelCollider.Model` to your new body. Refit the collision hulls and the corresponding `FramePoints` and `FrameCounts`. Check the chassis references on `NLWDamage`, `NLWAppearance` and `NLWLamps`. Preserve `NLWRig` where supplied.
 2. Reposition the four hub objects and set `Wheelbase`, `TrackWidth`, `RearTrackWidth`, `WheelRadius` and `RearWheelRadius` to suit the new geometry. Follow the special bike and tandem layouts below. Adjust `CurbMass` and the rigidbody mass together before tuning suspension.
-3. Keep `DriverSeat` and the `RiderSeats` list connected to the appropriate `NLWSeat` components. Fit `SeatPosition`, `EyePosition`, `PreferredExit` and `ExitPoints`. Move each entry panel and its interaction box to the corresponding door or riding position. Check the driver in both camera views.
+3. Use `NLWSeat` for seats linked to an `NLWPanel` door. Fit `SeatPosition`, `EyePosition`, `PreferredExit` and `ExitPoints`. Move each entry panel and its interaction box to the corresponding door or riding position. Check the driver in both camera views.
+4. A seat without its own door, such as a rear seat in a coupe, can use `Sandbox.BaseChair`. Give it a separate seat marker, eye marker and exits. List all chairs in `RiderSeats` and `NLWCamera.Seats` in the same order, with `DriverSeat` first. Test transfers in both directions. Moving to an `NLWSeat` uses the slide animation. Moving to a plain chair seats the rider immediately.
 
 ### Aircraft, flight packs, watercraft, tanks and trailers
 
@@ -67,10 +68,28 @@ Follow [Vehicle-Setup.md](Vehicle-Setup.md) for bodywork, suspension, materials,
 ### Trucks, utility vehicles, buses and service vehicles
 
 1. Start from the closest road layout. An airport bus body does not create passenger seats. The stock `nlw_terminal` has one entry in `RiderSeats`. To add passengers, give each a separate seat, eye, exit and entry interaction, then add its seat reference to the list.
-2. For tandem rear axles keep four main wheel entries. Set `TrailingAxle` to the positive distance between the rear axles. The controller builds the trailing pair. The Pounder uses `57` inches. On a renamed Hauler, verify `TrailingAxle` is set to `59.8` for stock spacing. The original Hauler has a fallback tied to its exact title. Each tandem side shares **one** spring: the drive wheel and its trailing wheel act as a single support, so size `SpringRate` and `DampingRate` for four supports, not six. For an axle beyond those, such as the middle drive axle of an 8x6 or the second steering axle of an 8x2, add its position along the vehicle to `ExtraAxles`, in inches from the root. It shares the spring of the nearest main axle on each side, so the body follows the average height of the group. The controller does not draw these wheels: add your own models and place them on the ground with `NLWGround.Sweep`.
+2. Keep four entries in `Wheels`. For tandem rear axles, set `TrailingAxle` to the positive distance between the rear axles. The controller builds the trailing pair. The Pounder uses `57` inches. On a renamed Hauler, set `TrailingAxle` to `59.8` for stock spacing because the default depends on the original title. Size `SpringRate` and `DampingRate` for four supports. Each side of a tandem shares one spring.
 3. Set `MaxTireSink` on heavy vehicles. It caps how deep the tires sink into grass, soil, sand and mud, in inches. At zero a heavy bus sinks about six inches in soil. The Pounder and the airport bus use `2.7`.
 4. Place `FrontSocket` and `RearSocket` just beyond the corresponding ends of the body. For a tractor preserve `FifthWheel` and place `Saddle` at the coupling point above the frame. Test the matching trailer through a tight turn.
 5. For patrol lights and sirens choose a prefab already equipped with `NLWSignals`, such as `nlw_patrol_m_8`. Reposition its light objects. An armored body, a taxi sign or an emergency paint scheme alone adds no special controls.
+
+#### Additional axles
+
+Use the latest [Northline Vehicles subscription](https://steamcommunity.com/sharedfiles/filedetails/?id=3856802766) for `ExtraAxles` and mixed chair transfers. Existing four-wheel and tandem projects can omit the field.
+
+For an 8×6 truck with its main rear axle at X = −40 inches and a trailing axle at X = −140, place the middle axle at X = −90. Enter its **local X coordinate from the vehicle root** once for both wheels. Only `TrailingAxle` uses a spacing.
+
+```json
+{
+  "TrailingAxle": 100,
+  "ExtraAxles": [-90],
+  "ShowExtraWheels": true
+}
+```
+
+Each extra wheel shares the nearest main axle's spring on its side. A second front axle on an 8×2 coach works the same way. Suspension travel follows the group's average height. Only wheels touching the ground contribute to the load point.
+
+With `ShowExtraWheels` enabled, Northline creates the extra wheels and applies the nearest axle's rims, tires, size and finish. Keep the four main hubs in `Wheels`. If your add-on already draws these wheels, leave `ShowExtraWheels` off (the default) to avoid duplicates. The physics still applies. Test with a low block under each axle in turn and check the body response with one wheel clear of the ground.
 
 ### Fire engine
 

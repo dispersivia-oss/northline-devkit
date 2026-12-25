@@ -60,6 +60,8 @@ Keep exactly four links in `Wheels`. Northline creates the third pair at runtime
 
 ## 4. Test in Sandbox
 
+On the workshop lift, change the rear rims and tires. Both rear pairs should show the same selected parts. Reset the rear wheels and verify that the two original `TrailingWheelModels` return. For an additional axle, follow the [extra wheel setup](Other-Vehicles.md#additional-axles).
+
 Enable both items on the host. Enter the cab, start the engine and drive over a curb. Watch all three axles. Hold **H** for roughly half a second and release to enter flight. **W/S** adjust thrust, **A/D** turn, **Space** climbs and crouch descends. With `FoldHoverWheels` set to `false` the wheels stay extended. Descend near the ground, then hold **H** again to land.
 
 In a clear area, check the left mouse button from the driver's seat on the ground and in flight. Confirm the guns stop when the engine is off and cannot be fired from the passenger seat. Repeat on another client before [publishing](First-Addon.md#publish-on-steam-workshop).

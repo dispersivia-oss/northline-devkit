@@ -16,6 +16,8 @@ Open **Q → Northline → Settings → Keymap** to change a shortcut. Select an
 
 Press **E** at a door, saddle or hull to enter. **B** or **V** switches cameras. Hold the middle mouse button, point at a radial menu option and release. Right-click to cancel. Available actions depend on the vehicle.
 
+To switch seats, press **1–9** or pick a free seat in the radial menu. Use the menu for the tenth seat. In add-on cars and buses you can switch to a seat without its own door.
+
 In road cars the driver reaches for the lever before the gear changes. Power briefly cuts out during the shift. The gear display changes when the new gear engages, and occupants hear a click in first person. The **Engine** volume slider also controls the click.
 
 | Vehicle | Controls |
@@ -33,6 +35,8 @@ In road cars the driver reaches for the lever before the gear changes. Power bri
 | Trailer | Align the tow ball and drawbar or the fifth wheel and kingpin. Press **R** to couple. Hold **R** to uncouple. |
 
 ## Settings and service
+
+On the lift, open **Wheels and suspension**. Choose front, rear or both, then select **Rims** or **Tires**. Motorcycles have separate front and rear settings. On a truck, the trailing pair follows the rear wheels. Additional wheels drawn by Northline follow the nearest main axle. Reset both rims and tires to restore the original complete wheels.
 
 In the driver's seat, the view widens at speed and follows the direction of travel during a slide. Look around with the mouse to take over. Under **Q → Northline → Settings → Camera → Cockpit view**, adjust **Cockpit inertia and impacts** for movement under acceleration and braking, or **Cockpit turn and drift look ahead** for automatic turning. Set both to zero for a fixed view relative to the vehicle.
 
