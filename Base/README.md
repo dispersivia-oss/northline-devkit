@@ -6,7 +6,19 @@ Northline adds 170 vehicles, a fuel pump and two service lifts to Sandbox in s&b
 
 ## Source snapshot
 
-**Workshop release 2026-12-26** (UTC+03:00) · Steam manifest `9049763755528017697` · Tested with s&box 26.12.18
+**Workshop release 2026-12-26** (UTC+03:00) · Steam manifest `7533949821466174556` · Tested with s&box 26.12.18
+
+Wheel and suspension calculations took **72% less CPU time** in a local test with 24 moving vehicles and 144 wheels. The fleet included eight cars, eight six-wheel trucks and eight trucks with an additional axle. Each wheel still checks for ground contact on every physics step at 50 Hz.
+
+| Metric | Previous release | This release |
+| --- | ---: | ---: |
+| Wheel and suspension time per step, mean | 25.29 ms | 7.00 ms |
+| Wheel and suspension time per step, 95th percentile | 33.56 ms | 7.93 ms |
+| Full physics step, mean | 46.34 ms | 13.57 ms |
+| Steps longer than 20 ms | 300 of 300 | 0 of 300 |
+| Average frame rate | 7.5 FPS | 19.1 FPS |
+
+Each run used a single local host on a flat surface with one seated driver per vehicle. We measured 300 steps after warmup and timed the wheel solver in separate instrumented runs. Results vary with hardware, scene complexity and background load. A separate controller test at the final vehicle positions recorded an increase in temporary allocations from 9,803 to 13,030 bytes per vehicle per call. The test did not establish a sustained reduction in memory use.
 
 Engine sounds travel 50% farther on all 168 powered vehicles. On most cars the range increases from 142 m to 213 m. Both emergency siren tones reach up to 381 m. The default volume is 35% for rolling tires and 25% for wheelspin and skidding. At the same slider settings, gunfire and missile launches are 30% louder and explosions are 40% louder. Breaking glass no longer silences a vehicle explosion.
 

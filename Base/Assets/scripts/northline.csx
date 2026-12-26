@@ -268,36 +268,52 @@ public static class NLWGround
 
 	public static NLWWheelContact Sweep( SceneTrace trace, GameObject vehicle, Vector3 hardPoint, Vector3 down, Vector3 axle, float radius, float width, float springLength, float maximumCompression, float previousDistance )
 		=> SweepFiltered( trace.IgnoreGameObjectHierarchy( vehicle ).WithoutTags( "player" ), hardPoint, down,
-			axle, radius, width, springLength, maximumCompression, previousDistance, new NLWWheelContact() );
+			axle, radius, new Vector4( width, springLength, maximumCompression, previousDistance ), new NLWWheelContact() );
 
-	internal static NLWWheelContact SweepFiltered( SceneTrace trace, Vector3 hardPoint, Vector3 down, Vector3 axle,
-		float radius, float width, float springLength, float maximumCompression, float previousDistance, NLWWheelContact result )
-	{
-		result.Hit = false;
-		result.Body = null;
-		result.Surface = null;
+	internal static float Dot(Vector3 a,Vector3 b)
+    {
+        var m=a*b;
+        return m.z+(m.y+m.x);
+    }
+    internal static Vector3 Cross(Vector3 a,Vector3 b)
+        => new Vector3(a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x);
+    internal static SceneTrace TireCylinder( SceneTrace trace, float width, float radius, Vector3 start, Vector3 end, Rotation rotation )
+        => trace.Cylinder( width, radius, start, end ).Rotated( rotation );
+
+    internal static SceneTrace TireRay( SceneTrace trace, Vector3 start, Vector3 end )
+        => trace.Ray( start, end );
+
+    internal static NLWWheelContact SweepFiltered( SceneTrace trace, Vector3 hardPoint, Vector3 down, Vector3 axle,
+		float radius, Vector4 dimensions, NLWWheelContact result )
+    {
+        float width=dimensions.x;
+        float springLength=dimensions.y;
+        float maximumCompression=dimensions.z;
+        float previousDistance=dimensions.w;
+		
 		var length = springLength + radius;
 		var radial=down*radius;
         var end=(hardPoint-radial)+down*length;
 		var up=-down;
-        var rotation=Rotation.LookAt(axle.Cross(up).Normal,axle);
+        var rotation=Rotation.LookAt(NLWGround.Cross(axle,up).Normal,axle);
 		var compression = Math.Clamp( maximumCompression, 0, radius );
 		var previousCenter = hardPoint + down * (previousDistance - radius);
 		for ( var lift = 1.0f; lift >= 0.0f; lift -= 0.5f )
 		{
-			var tr = trace.Cylinder( width, radius, hardPoint - down * (compression * lift), end ).Rotated( rotation ).Run();
+			var tr = NLWGround.TireCylinder( trace, width, radius, hardPoint - down * (compression * lift), end, rotation ).Run();
 			if ( tr.StartedSolid ) continue;
-			if ( !tr.Hit ) return result;
+			if ( !tr.Hit ) { result.Hit=false; result.Body=null; result.Surface=null; return result; }
 			var normal=tr.Normal;
             var hit=tr.HitPosition;
-            if ( normal.Dot(up) < MinimumGroundDot ) break;
-			if ( (hit - previousCenter).Dot( down ) < 0 ) break;
+            var alignment=(normal.z*up.z+(normal.y*up.y+normal.x*up.x));
+            if ( alignment < MinimumGroundDot ) break;
+			if ( NLWGround.Dot((hit - previousCenter),down) < 0 ) break;
 
-			var tilt=normal.Dot(axle);
+			var tilt=(normal.z*axle.z+(normal.y*axle.y+normal.x*axle.x));
             var normalAxle=Math.Clamp(tilt,-1f,1f);
-			var support = radius * MathF.Sqrt( MathF.Max( 0f, 1f - normalAxle * normalAxle ) )
+			var support = tilt==0f ? radius : radius * MathF.Sqrt( MathF.Max( 0f, 1f - normalAxle * normalAxle ) )
 				+ width * 0.5f * MathF.Abs( normalAxle );
-			var travel = (support - (hardPoint - hit).Dot( normal )) / down.Dot( normal );
+			var travel = (support - NLWGround.Dot((hardPoint - hit),normal)) / -alignment;
 			var distance = radius + travel;
 			distance = Math.Clamp( distance, radius - compression, length );
 			var center = hardPoint + down * (distance - radius);
@@ -305,15 +321,15 @@ public static class NLWGround
 
 			result.Hit = true;
 			result.Distance = distance;
-			result.Point = hit - across * (hit - center).Dot( across );
+			result.Point = hit - across * NLWGround.Dot((hit - center),across);
 			result.Normal = normal;
 			result.Surface = tr.Surface;
 			result.Body = tr.Body;
 			return result;
 		}
 
-		var ray = trace.Ray( hardPoint, hardPoint + down * length ).Run();
-		if ( !ray.Hit || ray.StartedSolid || ray.Normal.Dot( -down ) < MinimumGroundDot ) return result;
+		var ray = NLWGround.TireRay( trace, hardPoint, hardPoint + down * length ).Run();
+		if ( !ray.Hit || ray.StartedSolid || NLWGround.Dot(ray.Normal,-down) < MinimumGroundDot ) { result.Hit=false; result.Body=null; result.Surface=null; return result; }
 		result.Hit = true;
 		result.Distance = MathF.Max( ray.Distance, radius - compression );
 		result.Point = ray.HitPosition;
@@ -355,7 +371,7 @@ internal static class NLWSlope
 	internal static float LowRange( Vector3 forward, Vector3 normal, float pedal, float speed, float tread, int contacts )
 	{
 		if ( contacts < 2 || normal.z < 0.6f || speed >= 290f ) return 1f;
-		var rise = (forward - normal * forward.Dot( normal )).Normal.z * MathF.Sign( pedal );
+		var rise = (forward - normal * (forward.z*normal.z+(forward.y*normal.y+forward.x*normal.x))).Normal.z * MathF.Sign( pedal );
 		if ( rise <= 0.06f ) return 1f;
 		var grade = Math.Clamp( (rise - 0.06f) / 0.32f, 0f, 1f );
 		var crawl = Math.Clamp( (290f - speed) / 200f, 0f, 1f );
@@ -375,8 +391,8 @@ internal static class NLWSlope
 		Vector3 gravity, float mass, float load, float staticLimit, float holdSpeed, float dt, float longitudinalRate, float lateralRate )
 	{
 		var g = gravity.Length;
-		var normalGravity = -gravity.Dot( normal );
-		if ( load <= 0f || g < 1f || normalGravity < 0.6f * g || normal.Dot( up ) < 0.90f ) return traction;
+		var normalGravity = -(gravity.z*normal.z+(gravity.y*normal.y+gravity.x*normal.x));
+		if ( load <= 0f || g < 1f || normalGravity < 0.6f * g || (normal.z*up.z+(normal.y*up.y+normal.x*up.x)) < 0.90f ) return traction;
 		var downhill = gravity + normal * normalGravity;
 		bool flat=downhill.LengthSquared<.000001f*g*g;
         if(flat && (longitudinalRate<=0f || holdSpeed<=0f))return traction;
@@ -388,16 +404,16 @@ internal static class NLWSlope
 		var crawl = Math.Clamp( (300f - velocity.Length) / 160f, 0f, 1f );
 		if ( !flat && crawl > 0f )
 		{
-			var cross = traction + right * (balance - correction).Dot( right );
+			var cross = traction + right * NLWGround.Dot((balance - correction),right);
 			cross *= MathF.Min( 1f, staticLimit / MathF.Max( 1f, cross.Length ) );
 			traction += (cross - traction) * crawl;
 		}
 		if ( holdSpeed <= 0f ) return traction + correction;
 
-		var motion = velocity - normal * velocity.Dot( normal );
+		var motion = velocity - normal * (velocity.z*normal.z+(velocity.y*normal.y+velocity.x*normal.x));
 		var blend = Math.Clamp( 2f - 2f * motion.Length / holdSpeed, 0f, 1f );
 		var resistance=longitudinalRate>0f
-            ? motion*longitudinalRate+right*(motion.Dot(right)*(lateralRate-longitudinalRate))
+            ? motion*longitudinalRate+right*((motion.z*right.z+(motion.y*right.y+motion.x*right.x))*(lateralRate-longitudinalRate))
             : motion*(.125f*mass/dt);
         var hold=balance-correction-resistance;
 		hold *= MathF.Min( 1f, staticLimit / MathF.Max( 1f, hold.Length ) );
@@ -562,14 +578,14 @@ public sealed class NLWDrive : Component
     public bool Hoverbike => Kind==NLWVehicleKind.Hoverbike;
     private bool Rotorcraft => Hoverbike || Kind==NLWVehicleKind.Heli || Kind==NLWVehicleKind.Pack || Kind==NLWVehicleKind.Airship;
     private bool Riding => Kind==NLWVehicleKind.Water;
-    public bool IsBike => Kind==NLWVehicleKind.Bike;
-    public bool IsQuad => Kind==NLWVehicleKind.Quad;
+    public bool IsBike => (int)Kind==(int)NLWVehicleKind.Bike;
+    public bool IsQuad => (int)Kind==(int)NLWVehicleKind.Quad;
     [Property] public bool HoverEnabled {get;set;}
     [Property] public bool FoldHoverWheels {get;set;} = true;
-    public bool HoverCar => Kind==NLWVehicleKind.Hovercar ||
-        (Kind==NLWVehicleKind.Road && HoverEnabled && Speed>0f && float.IsFinite(Speed) && Jets!=null && Jets.Length>0);
-    public bool RocketCar => Kind==NLWVehicleKind.Rocket;
-    public bool IsRoadVehicle => Kind==NLWVehicleKind.Road || IsBike || IsQuad || HoverCar || RocketCar || Kind==NLWVehicleKind.Fire;
+    public bool HoverCar => (int)Kind==(int)NLWVehicleKind.Hovercar ||
+        ((int)Kind==(int)NLWVehicleKind.Road && HoverEnabled && Speed>0f && float.IsFinite(Speed) && Jets!=null && Jets.Length>0);
+    public bool RocketCar => (int)Kind==(int)NLWVehicleKind.Rocket;
+    public bool IsRoadVehicle => (int)Kind==(int)NLWVehicleKind.Road || IsBike || IsQuad || HoverCar || RocketCar || (int)Kind==(int)NLWVehicleKind.Fire;
     [Property] public float DiscRadius {get;set;}
     [Property] public float TailRadius {get;set;}
     [Property] public Vector3[] Jets {get;set;}
@@ -2236,7 +2252,7 @@ private bool _fieldWasAiming;
 private Vector2 _lastLean;
 private bool _lastRoadTrigger;
 private bool RoadGuns => Armament==1 && Guns!=null && Guns.Length>0 &&
-    (Kind==NLWVehicleKind.Road || Kind==NLWVehicleKind.Hovercar || RocketCar);
+    ((int)Kind==(int)NLWVehicleKind.Road || (int)Kind==(int)NLWVehicleKind.Hovercar || RocketCar);
 private bool UsesRoadAccessory => IsBike || HoverCar || Armament==4 || FieldArmed || RoadGuns;
 
 private void ReadRoadAccessory()
@@ -2454,44 +2470,6 @@ private bool HasExtraAxles => ExtraAxles!=null && ExtraAxles.Length>0;
 [Sync(SyncFlags.FromHost)] private Vector4 AxleRise {get;set;}
 private NLWWheelContact _extraContact;
 
-/// <summary>Adds the extra axles that share wheel i's spring. The body rests on the average height of the group.
-/// count is how many wheels contact.Distance already averages; points and touching are the sum and number of those that really touch.</summary>
-private float AddExtraAxles(int i,SceneTrace trace,NLWWheelContact contact,Vector3 anchor,Vector3 forward,Vector3 down,Vector3 axle,
-    float radius,float width,float reach,float bump,float previous,float scale,int count,Vector3 points,int touching,out Vector3 loadPoint)
-{
-    float mount=_fittedAnchors[i].x;
-    float middle=WheelAnchorOffset.x;
-    float full=radius+reach;
-    float total=(contact.Hit?contact.Distance:full)*count;
-    bool capture=ShowExtraWheels && ExtraAxles.Length>1 && !Networking.IsDedicatedServer;
-    if(capture && (_extraDrops==null || _extraDrops.Length!=ExtraAxles.Length*2))
-        _extraDrops=new float[ExtraAxles.Length*2];
-    for(int k=0;k<ExtraAxles.Length;k++)
-    {
-        if((ExtraAxles[k]>middle)!=(i<2))continue;
-        if(_extraContact==null)_extraContact=new NLWWheelContact();
-        var extra=NLWGround.SweepFiltered(trace,anchor+forward*((ExtraAxles[k]-mount)*scale),down,axle,radius,width,reach,bump,previous,_extraContact);
-        count++;
-        float distance=extra.Hit?extra.Distance:full;
-        total+=distance;
-        if(capture)_extraDrops[2*k+i%2]=(distance-radius)/scale;
-        if(!extra.Hit)continue;
-        if(!contact.Hit)
-        {
-            contact.Hit=true;
-            contact.Point=extra.Point;
-            contact.Normal=extra.Normal;
-            contact.Surface=extra.Surface;
-            contact.Body=extra.Body;
-        }
-        points+=extra.Point;
-        touching++;
-    }
-    loadPoint=touching>0?points/touching:contact.Point;
-    contact.Distance=total/count;
-    if(capture)_extraSpringDrop[i]=(contact.Distance-radius)/scale;
-    return contact.Distance;
-}
 internal Model TrailingModel(int side)
 {
     if(TrailingWheelModels==null || TrailingWheelModels.Length!=2)return null;
@@ -3772,7 +3750,7 @@ private void RoadJets()
 			_waterLoad=Math.Clamp(_waterLoad+Math.Clamp(error,-80f,80f)*dt*flow*75f,-gravity*6f,gravity);
 		else _waterLoad=MathF.Min(0f,_waterLoad);
 		var vertical=error*damping/dt+flow*_waterLoad;
-		Body.ApplyForce((Vector3.Up*vertical-v.WithZ(0f)*(drag/dt))*physics.Mass);
+		physics.ApplyForce((Vector3.Up*vertical-v.WithZ(0f)*(drag/dt))*physics.Mass);
 		Body.AngularVelocity*=MathF.Exp(-dt*flow*3.1f);
 	}
 
@@ -3815,13 +3793,17 @@ private void RoadJets()
 		return true;
 	}
 
-	float RearDriveShare => DriveOverride switch
-	{
-		NLWDriveMode.FrontWheelDrive => 0f,
-		NLWDriveMode.RearWheelDrive => 1f,
-		NLWDriveMode.AllWheelDrive => 0.5f,
-		_ => Math.Clamp( Handling.RearDriveBias, 0f, 1f )
-	};
+	float RearDriveShare
+    {
+        get
+        {
+            int mode=(int)DriveOverride;
+            if(mode==(int)NLWDriveMode.FrontWheelDrive)return 0f;
+            if(mode==(int)NLWDriveMode.RearWheelDrive)return 1f;
+            if(mode==(int)NLWDriveMode.AllWheelDrive)return .5f;
+            return Math.Clamp(Handling.RearDriveBias,0f,1f);
+        }
+    }
     private Vector4 _driverFactors = Vector4.One;
     private bool _invertThrottle;
     internal static bool FullPedal(bool shift,bool invert) => shift!=invert;
@@ -3939,6 +3921,11 @@ private void RoadJets()
 		var hash = HashCode.Combine(scale,WheelAnchorOffset,Wheelbase,TrackWidth,WheelRadius,RearWheelRadius,deform);
 		if ( deform ) hash = HashCode.Combine(hash,WheelShiftX,WheelShiftY,WheelShiftZ);
 		if ( _frameBody == physics && _frameHash == hash && _hulls.IsValid() && !_chassisCollider.Enabled ) return;
+        RebuildRoadFrame(physics,scale,deform,hash);
+    }
+
+    private void RebuildRoadFrame(PhysicsBody physics,Vector3 scale,bool deform,int hash)
+    {
 		var floor = FramePoints[0].z;
 		foreach (var point in FramePoints) floor = MathF.Min(floor,point.z);
 		_hullFloor=floor;
@@ -4337,14 +4324,19 @@ private void ScheduleVisuals()
 		if(!NLWKeys.Changed(id))return 0;
 		return (NLWKeys.Down(id)?3:1) << (slot*2);
 	}
-	private static int KeyboardOverrides()
+	private int _nativeKeysRevision = -1;
+	private int KeyboardOverrides()
 	{
 		if(Input.UsingController)return 0;
-		return OverrideKey(NLWKeys.Forward,0) | OverrideKey(NLWKeys.Reverse,1) |
+		int revision=NLWKeys.Revision();
+		if(_nativeKeysRevision==revision)return 0;
+		int keys=OverrideKey(NLWKeys.Forward,0) | OverrideKey(NLWKeys.Reverse,1) |
 			OverrideKey(NLWKeys.Left,2) | OverrideKey(NLWKeys.Right,3) |
 			OverrideKey(NLWKeys.Brake,4) | OverrideKey(NLWKeys.Throttle,5) |
 			OverrideKey(NLWKeys.Lights,6) | OverrideKey(NLWKeys.Boost,7) |
 			OverrideKey(NLWKeys.Seat1,8) | OverrideKey(NLWKeys.Seat2,9) | OverrideKey(NLWKeys.Seat3,10);
+		if(keys==0)_nativeKeysRevision=revision;
+		return keys;
 	}
 	internal bool MappedDown(PlayerController rider,string action,int slot)
 	{
@@ -4379,14 +4371,10 @@ private void ScheduleVisuals()
 		_pedalAndSteer = Vector3.Zero;
 		_analog = _boostHeld = _centerHydraulics = false;
 	}
-	private void ReadAuxiliaryInput( PlayerController rider )
+	private static Vector4 HydraulicKeys()
 	{
-		if ( !rider.IsValid() || rider.IsProxy ) return;
 		var direction = Vector4.Zero;
-		bool center = false;
-		if ( HydraulicStroke > 0f )
-		{
-			if ( NLWKeys.Down(NLWKeys.Front) ) direction += new Vector4( 1, 1, 0, 0 );
+		if ( NLWKeys.Down(NLWKeys.Front) ) direction += new Vector4( 1, 1, 0, 0 );
 			if ( NLWKeys.Down(NLWKeys.Rear) ) direction += new Vector4( 0, 0, 1, 1 );
 			if ( NLWKeys.Down(NLWKeys.SideLeft) ) direction += new Vector4( 1, 0, 1, 0 );
 			if ( NLWKeys.Down(NLWKeys.SideRight) ) direction += new Vector4( 0, 1, 0, 1 );
@@ -4394,9 +4382,19 @@ private void ScheduleVisuals()
 			if ( NLWKeys.Down(NLWKeys.FrontRight) ) direction += new Vector4( 0, 1, 0, 0 );
 			if ( NLWKeys.Down(NLWKeys.RearLeft) ) direction += new Vector4( 0, 0, 1, 0 );
 			if ( NLWKeys.Down(NLWKeys.RearRight) ) direction += new Vector4( 0, 0, 0, 1 );
-			if ( NLWKeys.Held(NLWKeys.Lower,"Duck") ) direction = -direction;
-			if ( NLWKeys.Down(NLWKeys.RaiseAll) ) direction += Vector4.One;
-			if ( NLWKeys.Down(NLWKeys.LowerAll) ) direction -= Vector4.One;
+		if ( NLWKeys.Held(NLWKeys.Lower,"Duck") ) direction = -direction;
+		if ( NLWKeys.Down(NLWKeys.RaiseAll) ) direction += Vector4.One;
+		if ( NLWKeys.Down(NLWKeys.LowerAll) ) direction -= Vector4.One;
+		return direction;
+	}
+	private void ReadAuxiliaryInput( PlayerController rider )
+	{
+		if ( !rider.IsValid() || rider.IsProxy ) return;
+		var direction = Vector4.Zero;
+		bool center = false;
+		if ( HydraulicStroke > 0f )
+		{
+			direction = HydraulicKeys();
 			center = NLWKeys.Down(NLWKeys.Center);
 		}
 		bool boost = NitroInstalled && NLWKeys.Held(NLWKeys.Boost,"Walk");
@@ -4585,15 +4583,15 @@ private void ScheduleVisuals()
 
 		var transform = WorldTransform;
 		var velocity = Body.Velocity;
-		ForwardSpeed = velocity.Dot( transform.Forward );
-		var lateralSpeed = velocity.Dot( transform.Left );
+		ForwardSpeed = NLWGround.Dot(velocity,transform.Forward);
+		var lateralSpeed = NLWGround.Dot(velocity,transform.Left);
 		var dt = MathF.Max( 0.001f, Time.Delta );
 		if(UsesRoadAccessory)RoadAccessoryStep(occupant,driving,dt);
 		UpdateHydraulics( driving, dt );
 		UpdateFlooding(physics,dt);
 		UpdatePowertrain( dt );
 		if(HoverCar)DeployRoadCar(driving,dt);
-		var parked = !driving || transform.Up.Dot( Vector3.Up ) < 0.25f;
+		var parked = !driving || NLWGround.Dot(transform.Up,Vector3.Up) < 0.25f;
 		if(TowedBy.IsValid() && !driving)
         {
             _holdSpeed=0f;
@@ -4613,7 +4611,7 @@ private void ScheduleVisuals()
 			var speed = MathF.Sqrt( ForwardSpeed * ForwardSpeed + lateralSpeed * lateralSpeed );
 			_holdSpeed = NLWSlope.HoldSpeed( true, false, false, false, 0f, 0f, false );
 			if ( Handling.DragArea > 0f )
-				Body.ApplyForce( -(transform.Forward * ForwardSpeed + transform.Left * lateralSpeed) * Handling.AirResistance( speed ) );
+				physics.ApplyForce( -(transform.Forward * ForwardSpeed + transform.Left * lateralSpeed) * Handling.AirResistance( speed ) );
 			ApplyWheelForces( transform, physics.Mass, 0f, 1f, true, lateralSpeed, speed, dt );
 			if(IsBike)BalanceBike(dt,false);
 			RoadSpeed = speed;
@@ -4666,7 +4664,7 @@ private void ScheduleVisuals()
 			brake = 0.2f;
 
 		if ( Handling.DragArea > 0f )
-			Body.ApplyForce( -(transform.Forward * ForwardSpeed + transform.Left * lateralSpeed) * Handling.AirResistance( planarSpeed ) );
+			physics.ApplyForce( -(transform.Forward * ForwardSpeed + transform.Left * lateralSpeed) * Handling.AirResistance( planarSpeed ) );
 		if(RocketCar && EngineRunning && !parked && NitroIntensity>0f)Accelerate(transform.Forward*(2010f*NitroIntensity*Limit((Speed*1.83f-ForwardSpeed)/640f)));
 		if(HoverCar && Deployment>0f){if(_flightMode && !parked)HoverRoadStep(pedal,steer,dt);}
 		else ApplyWheelForces( transform, physics.Mass, driveShaftTorque, brake, parked, lateralSpeed, planarSpeed, dt );
@@ -4772,7 +4770,8 @@ private void PrepareRoadSetup()
     for(int i=0;i<4;i++)
     {
         _fittedAnchors[i]=NominalWheelAnchor(i);
-        _mudHubs[i]=new Vector4(_fittedAnchors[i]+Vector3.Down*SuspensionLength*.43f,i<2?_frontRadius:_rearRadius);
+        var hub=_fittedAnchors[i]+Vector3.Down*SuspensionLength*.43f;
+        _mudHubs[i]=new Vector4(hub.x,hub.y,hub.z,i<2?_frontRadius:_rearRadius);
     }
     _fitVersion++;
     for(int i=0;i<_frontCompounds.Length;i++)
@@ -4786,8 +4785,9 @@ private void PrepareRoadSetup()
 
 private float ContactRate(Vector3 arm,Vector3 direction,Vector3 inverseInertia,float mass,float dt)
 {
-    var torque=arm.Cross(direction);
-    float angular=(torque*torque).Dot(inverseInertia);
+    var torque=new Vector3(arm.y*direction.z-arm.z*direction.y,arm.z*direction.x-arm.x*direction.z,arm.x*direction.y-arm.y*direction.x);
+    var moment=(torque*torque)*inverseInertia;
+    float angular=moment.z+(moment.y+moment.x);
     return .22f*mass/(dt*(1f+mass*angular));
 }
 
@@ -5137,7 +5137,7 @@ private void LoadUnderWheel(int i,PhysicsBody other,Vector3 point,Vector3 normal
 			HydraulicOffsets = lift;
 			if ( Body?.PhysicsBody is { Sleeping: true } physics ) physics.Sleeping = false;
 		}
-		if ( _movingToPreset && lift == Vector4.One * (max * _hydraulicPreset) ) _movingToPreset = false;
+		if ( _movingToPreset && lift == new Vector4(max * _hydraulicPreset) ) _movingToPreset = false;
 	}
 
 	
@@ -5242,13 +5242,10 @@ private void LoadUnderWheel(int i,PhysicsBody other,Vector3 point,Vector3 normal
 		NLWDifferential type, float limitedSlipLocking )
 	{
 		var half = axleTorque * 0.5f;
-		var locking = type switch
-		{
-			NLWDifferential.LimitedSlip => Math.Clamp( limitedSlipLocking, 0f, 1f ),
-			NLWDifferential.Locked => 1f,
-			_ => 0f
-		};
-		if ( half == 0f || locking == 0f ) return new Vector2( half, half );
+		int mode=(int)type;
+        var locking=mode==(int)NLWDifferential.LimitedSlip?Math.Clamp(limitedSlipLocking,0f,1f)
+            : mode==(int)NLWDifferential.Locked?1f:0f;
+        if ( half == 0f || locking == 0f ) return new Vector2( half, half );
 
 		var demand = MathF.Abs( half );
 		var leftSpare = leftCapacity - demand;
@@ -5260,7 +5257,7 @@ private void LoadUnderWheel(int i,PhysicsBody other,Vector3 point,Vector3 normal
 		return new Vector2( half + transfer, half - transfer );
 	}
 
-	private bool IsAxleLocked( NLWDifferential type, int left ) => type == NLWDifferential.Locked &&
+	private bool IsAxleLocked( NLWDifferential type, int left ) => (int)type == (int)NLWDifferential.Locked &&
 		!GetWheelDamage( left ).Detached && !GetWheelDamage( left + 1 ).Detached;
 
 	private float LockedAxleScrub( bool locked, int left, float nominalLoad )
@@ -5289,7 +5286,7 @@ private void LoadUnderWheel(int i,PhysicsBody other,Vector3 point,Vector3 normal
 	{
 		const int rearContacts = 0b1100;
         if(!parked && !HandbrakeEngaged && !BurnoutActive && ForwardSpeed>0f &&
-            _driftPhase==NLWDriftPhase.Grip && _driftBlend==0f && _handbrakeGripBlend==0f &&
+            (int)_driftPhase==(int)NLWDriftPhase.Grip && _driftBlend==0f && _handbrakeGripBlend==0f &&
             _driftControlBlend==0f && MathF.Abs(bodySlip)<8f)
         {
             _driftEntryRemaining=MathF.Max(0f,_driftEntryRemaining-dt);
@@ -5325,18 +5322,18 @@ private void LoadUnderWheel(int i,PhysicsBody other,Vector3 point,Vector3 normal
 		_driftEntryRemaining = handbrakeTurn ? DriftEntryGrace : MathF.Max( 0f, _driftEntryRemaining - dt );
 		_driftAlignedTime = mostlyAligned ? _driftAlignedTime + dt : 0f;
 
-		switch ( _driftPhase )
+		switch ( (int)_driftPhase )
 		{
-			case NLWDriftPhase.Grip:
+			case (int)NLWDriftPhase.Grip:
 				if ( handbrakeTurn || rearBreakaway )
 					_driftPhase = NLWDriftPhase.Sliding;
 				break;
-			case NLWDriftPhase.Sliding:
+			case (int)NLWDriftPhase.Sliding:
 				if ( !axleSupported || ForwardSpeed < PoweredHandbrakeExitSpeed ||
 					(!HandbrakeEngaged && (!powerHeld || (_driftAlignedTime >= 0.22f && _driftEntryRemaining <= 0f))) )
 					_driftPhase = NLWDriftPhase.Recovery;
 				break;
-			case NLWDriftPhase.Recovery:
+			case (int)NLWDriftPhase.Recovery:
 				if ( handbrakeTurn || rearBreakaway )
 					_driftPhase = NLWDriftPhase.Sliding;
 				else if ( _driftBlend <= 0.05f )
@@ -5344,9 +5341,9 @@ private void LoadUnderWheel(int i,PhysicsBody other,Vector3 point,Vector3 normal
 				break;
 		}
 
-		var target = _driftPhase == NLWDriftPhase.Sliding ? 1f : 0f;
+		var target = (int)_driftPhase==(int)NLWDriftPhase.Sliding ? 1f : 0f;
 		_driftBlend = _driftBlend.Approach( target, (target > _driftBlend ? 5f : 3.3f) * dt );
-		var canSustain = _driftPhase == NLWDriftPhase.Sliding && axleSupported && (WheelContactMask & 0b0011) != 0 &&
+		var canSustain = (int)_driftPhase==(int)NLWDriftPhase.Sliding && axleSupported && (WheelContactMask & 0b0011) != 0 &&
 			EngineRunning && powerHeld && !HandbrakeEngaged && !ServiceBrakePressed && ForwardSpeed >= PoweredHandbrakeExitSpeed;
 		UpdateDriftControl( steer, bodySlip, canSustain, dt );
 	}
@@ -5672,7 +5669,7 @@ private void LoadUnderWheel(int i,PhysicsBody other,Vector3 point,Vector3 normal
 		if ( !ServiceBrakePressed && current < gears.Length && currentRpm >= upshiftRpm )
 			return current + 1;
 
-		if ( _driftPhase == NLWDriftPhase.Sliding && throttle > 0.1f ) return current;
+		if ( (int)_driftPhase==(int)NLWDriftPhase.Sliding && throttle > 0.1f ) return current;
 		var downshiftRpm = MathX.Lerp( idle, redline, MathX.Lerp( 0.18f, 0.52f, throttle ) );
 		while ( current > 1 && currentRpm < downshiftRpm )
 		{
@@ -6034,10 +6031,15 @@ protected override void OnDestroy()
 		if(Service.IsValid())Service.RimMud(wheel);
 	}
 
-	private void SyncSoil( float dt )
+	private static Vector4 DryWetness(Vector4 wetness,float dt)
+    {
+        return Vector4.Max(Vector4.Zero,wetness-new Vector4(dt*.010f));
+    }
+
+    private void SyncSoil( float dt )
 	{
-		if(_soilWetness!=Vector4.Zero)_soilWetness=Vector4.Max(Vector4.Zero,_soilWetness-new Vector4(dt*.010f));
-		if(_tireMudWetness!=Vector4.Zero)_tireMudWetness=Vector4.Max(Vector4.Zero,_tireMudWetness-new Vector4(dt*.010f));
+		if(_soilWetness!=Vector4.Zero)_soilWetness=DryWetness(_soilWetness,dt);
+		if(_tireMudWetness!=Vector4.Zero)_tireMudWetness=DryWetness(_tireMudWetness,dt);
 		if ( Time.Now < _nextSoilSync ) return;
 		_nextSoilSync = Time.Now + 0.15f;
 		SoilThrownBack = _soilThrownBack;
@@ -6064,14 +6066,7 @@ protected override void OnDestroy()
 		return MathF.Max( 0.66f, Service.RimSeat( wheel ) + 0.045f );
 	}
 
-	private static float LoadedTireDeflection( NLWHandling tuning, float spring, float mass, float radius, float travel,
-		float compression, float ratedLoad, float verticalSpeed, float support, float damper )
-	{
-		var load = SuspensionLoad( tuning, spring, mass, travel, compression, verticalSpeed, support, damper );
-		var tireRate = MathF.Max( 1f, ratedLoad ) / (radius * RatedTireDeflection);
-		var deflection = load / (tireRate + MathF.Max( 0f, tuning.SpringRate * spring ));
-		return Math.Clamp( deflection, 0f, MathF.Min( radius * MaxTireDeflection, compression * support ) );
-	}
+	
 
 	
 	private const float PoweredHandbrakeBrakeScale = 0.3f;
@@ -6149,7 +6144,10 @@ protected override void OnDestroy()
 
 	private Vector3 WheelAnchor( int index ) => NominalWheelAnchor( index ) + GetWheelDamage( index ).Offset + Vector3.Down * HydraulicOffsets[index];
 
-	private void ApplyWheelForces( Transform transform, float mass, float driveShaftTorque, float brake, bool parked, float lateralSpeed,
+	private static string GroundMotion(PhysicsBody body) => body.BodyType.ToString();
+    private SceneTrace WheelQuery() => Scene.Trace.IgnoreGameObjectHierarchy( GameObject.Root ).WithoutTags( WheelTraceTags );
+
+    private void ApplyWheelForces( Transform transform, float mass, float driveShaftTorque, float brake, bool parked, float lateralSpeed,
 		float planarSpeed, float dt )
 	{
 		var tuning = Handling;
@@ -6183,8 +6181,8 @@ protected override void OnDestroy()
 		bool driftKit=DriftKit;
 		var lockFront = !tracked && IsAxleLocked( tuning.FrontDifferential, 0 );
 		var lockRear = !tracked && IsAxleLocked( RearDifferentialType, 2 );
-		var frontScrub = LockedAxleScrub( lockFront, 0, nominalLoad );
-		var rearScrub = LockedAxleScrub( lockRear, 2, nominalLoad );
+		var frontScrub = !lockFront?0f:LockedAxleScrub( lockFront, 0, nominalLoad );
+		var rearScrub = !lockRear?0f:LockedAxleScrub( lockRear, 2, nominalLoad );
 		var rollingSpeeds = Vector4.Zero;
 		var driveGrip = Vector4.Zero;
 		var bias = ServiceBrakePressed && !driftKit && !parked ? Math.Clamp( tuning.FrontBrakeBias, 0.5f, 0.7f ) : 0.5f;
@@ -6206,7 +6204,7 @@ protected override void OnDestroy()
 		}
 		var rollContacts = _rollContacts;
 
-		var wheelTrace = Scene.Trace.IgnoreGameObjectHierarchy( GameObject.Root ).WithoutTags( WheelTraceTags );
+		var wheelTrace = WheelQuery();
 		_standMask = 0;
 		var forward = transform.Forward;
 		var up = transform.Up;
@@ -6214,7 +6212,7 @@ protected override void OnDestroy()
 		var steer = SteeringAngle;
         bool turning=tracked && !parked && !HandbrakeEngaged && !ServiceBrakePressed && EngineRunning && MathF.Abs(steer)>.1f;
         float targetYaw=turning?TrackYaw(planarSpeed,steer):0f;
-        float split=turning?Math.Clamp((targetYaw-Body.AngularVelocity.Dot(up))*1.65f+targetYaw*.18f,-.86f,.86f):0f;
+        float split=turning?Math.Clamp((targetYaw-NLWGround.Dot(Body.AngularVelocity,up))*1.65f+targetYaw*.18f,-.86f,.86f):0f;
 		var lift = HydraulicOffsets;
         bool raised=!lift.Equals(Vector4.Zero);
         bool worn=_wheelDamagePresent;
@@ -6229,7 +6227,7 @@ protected override void OnDestroy()
         var invInertia=new Vector3(1f/MathF.Max(1f,inertia.x),1f/MathF.Max(1f,inertia.y),1f/MathF.Max(1f,inertia.z));
         var localAxes=(transform.Rotation*rb.InertiaRotation).Inverse;
         bool trail=roadSprings && LongTravel;
-        float ride=roadSprings?RideFrequency*MathF.PI:0f;
+        float ride=roadSprings?RideFrequency*3.14159274f:0f;
         float rideRate=ride>0f?CurbMass*ride*ride/tuning.SpringRate:0f;
         float rideDamping=ride>0f?.37f*CurbMass*ride/tuning.DampingRate:1f;
         float rideBias=ride>0f?RideBias():0f;
@@ -6255,7 +6253,20 @@ protected override void OnDestroy()
         float limitFront=(1f-restFront+startStop)*travel;
         float limitRear=(1f-restRear+startStop)*travel;
 		var articulation = Vector2.Zero;
-		bool extraAxles=!tracked && !bike && !quad && HasExtraAxles;
+		var extraLayout=ExtraAxles;
+		bool extraAxles=!tracked && !bike && !quad && extraLayout!=null && extraLayout.Length>0;
+		int sharedAxles=0;
+		bool captureExtra=false;
+		if(extraAxles)
+		{
+			sharedAxles=tandem?2:0;
+			float middle=WheelAnchorOffset.x;
+			for(int k=0;k<extraLayout.Length;k++)
+				sharedAxles|=extraLayout[k]>middle?1:2;
+			captureExtra=ShowExtraWheels && extraLayout.Length>1 && !Networking.IsDedicatedServer;
+			if(captureExtra && (_extraDrops==null || _extraDrops.Length!=extraLayout.Length*2))
+				_extraDrops=new float[extraLayout.Length*2];
+		}
 		var axleRise = Vector4.Zero;
         var flatMask=tracked?0:FlatTires;
         var handbrakeOn=HandbrakeEngaged;
@@ -6266,7 +6277,7 @@ protected override void OnDestroy()
         var nitro=NitroIntensity;
         var throttle=ThrottleAmount;
         var rearHold=hasDepot?Service.RearHold():1f;
-        var wheelBody=Body;
+        var wheelBody=rb;
         var inverseBody=transform.Rotation.Inverse;
         var treadFront=tracked?1f:_frontTread;
         var treadRear=tracked?1f:_rearTread;
@@ -6283,6 +6294,10 @@ protected override void OnDestroy()
         int flatPatchMask=0;
         var lastSoil=_lastSoilContacts;
         var leftAxis=transform.Left;
+        var roadMaterials=_roadMaterials;
+        var roadKinds=_roadKinds;
+        var reviewAt=_roadReview;
+        var roadTime=Time.Now;
         PhysicsBody previousBody=null;
         Surface previousSurface=null;
         bool dynamicGround=false;
@@ -6298,12 +6313,39 @@ protected override void OnDestroy()
         bool crawler=MarshallAxles;
         var softBite=MathX.Lerp(0.58f,1f,Math.Clamp(_lowRange-1f,0f,1f));
         var powerShear=Math.Clamp(throttle*2f,0f,1f);
-        var straightAxis=up.Cross(forward).Normal;
+        var straightAxis=NLWGround.Cross(up,forward).Normal;
+        var steeredForward=forward;
+        var steeredAxis=straightAxis;
+        if(!tracked && steer!=0f && !worn)
+        {
+            steeredForward=forward*Rotation.FromAxis(up,steer);
+            steeredAxis=NLWGround.Cross(up,steeredForward).Normal;
+        }
+        float camberPreset=roadSprings || worn ? 0f : FrontCamber;
+        float springRate=tuning.SpringRate;
+        float maxLoad=mass*1400f;
+        float linearEnd=travel-travel*.45f;
+        float radiusF=_frontRadius*scale;
+        float radiusR=_rearRadius*scale;
+        float tireRating=MathF.Max(1f,ratedTireLoad);
+        float stiffnessF=tireRating/(radiusF*RatedTireDeflection)+MathF.Max(0f,springRate*_frontSpring);
+        float stiffnessR=tireRating/(radiusR*RatedTireDeflection)+MathF.Max(0f,springRate*_rearSpring);
+        float peakForce=tuning.PeakCorneringForce;
         var nominalForce=MathF.Max(1f,nominalLoad);
 
         var runningBoost=_launchWheelSpinLimit;
         var crawlLimit=_crawlSpinLimit;
         var cleanRoad=GroundFor(NLWTireSurface.Other);
+        int driftPhase=(int)_driftPhase;
+        const int gripPhase=(int)NLWDriftPhase.Grip;
+        const int recoveryPhase=(int)NLWDriftPhase.Recovery;
+        const int surfaceOther=(int)NLWTireSurface.Other;
+        const int surfaceRoad=(int)NLWTireSurface.Road;
+        const int surfacePavers=(int)NLWTireSurface.Pavers;
+        const int surfaceGrass=(int)NLWTireSurface.Grass;
+        const int surfaceGravel=(int)NLWTireSurface.Gravel;
+        const int surfaceMud=(int)NLWTireSurface.Mud;
+        const int surfaceSand=(int)NLWTireSurface.Sand;
         var allowRecovery=tuning.RecoverWheelContact;
         float bump=tuning.BumpTravel*scale+(trail?.09f*travel:0f);
         float frontReach=trail?travel*1.24f:roadSprings && SportStop>0f?travel*MathF.Min(1f,restFront+SportStop*1.65f):travel;
@@ -6330,7 +6372,7 @@ protected override void OnDestroy()
             float reach=front?frontReach:rearReach;
             var flat = (flatMask & (1<<i))!=0;
 			var radiusFactor = flat ? TireRadiusFactor( i ) : 1f;
-			var radius=(front?_frontRadius:_rearRadius)*scale;
+			var radius=front?radiusF:radiusR;
             if(flat)radius*=radiusFactor;
 			float spring=front?_frontSpring:_rearSpring;
             float damper=front?_frontDamping:_rearDamping;
@@ -6339,28 +6381,38 @@ protected override void OnDestroy()
 			var burnoutSpinning = burnout && (front == (rearBias < 0.5f));
 			var burnoutHeld = burnout && !burnoutSpinning;
 			var drive = burnoutHeld ? 0f : driveForces[i];
-			if ( !front && _driftPhase == NLWDriftPhase.Recovery && drive > 0f )
+			if ( !front && driftPhase == recoveryPhase && drive > 0f )
 				drive *= 1f - 0.20f * _driftBlend;
 			var yaw=tracked?0f:(front?steer:0f)+(worn?damage.Toe:0f);
-			var camber = WheelCamber( i, worn?damage.Camber:0f, lastDrop, true, roadSprings );
-			var wheelForward = yaw == 0f ? forward : Rotation.FromAxis( up, yaw ) * forward;
-			var axle=yaw==0f?straightAxis:up.Cross(wheelForward).Normal;
-			if ( camber != 0f ) axle = Rotation.FromAxis( wheelForward, camber ) * axle;
+			var camber=roadSprings || worn ? WheelCamber( i, worn?damage.Camber:0f, lastDrop, true, roadSprings ) : front ? (i==0?-camberPreset:camberPreset) : 0f;
+			var wheelForward=yaw==0f?forward:worn?forward*Rotation.FromAxis(up,yaw):steeredForward;
+			var axle=yaw==0f?straightAxis:worn?NLWGround.Cross(up,wheelForward).Normal:steeredAxis;
+			if ( camber != 0f ) axle = axle*Rotation.FromAxis( wheelForward, camber );
 			var mount=wheelBase[i];
             if(worn)mount+=damage.Offset;
             if(raised)mount+=Vector3.Down*lift[i];
-            var anchor=transform.PointToWorld(mount);
+            var anchor=transform.Position+(mount*transform.Scale)*transform.Rotation;
 			var width=tracked?MathF.Max(1f,BeltWidth(i))*scale:front?widthF:widthR;
 			float sunk=tracked?0f:lastSink[i]*2f*radius;
-			var contact = tracked
+			bool sharedSpring=(sharedAxles & (front?1:2))!=0;
+            var loadPoint=Vector3.Zero;
+            bool wheelHit=false;
+            Vector3 pointAtWheel=Vector3.Zero;
+            Vector3 normalAtWheel=Vector3.Zero;
+            float distanceAtWheel=0f;
+            PhysicsBody roadBody=null;
+            Surface materialAtWheel=null;
+            if(tracked || sharedSpring || (tandem && !front))
+            {
+                var contact = tracked
                 ? BeltSupport(i,wheelTrace,anchor,forward,down,radius,travel,tuning.BumpTravel*scale,scale,Service.Tracks==1)
                 : NLWGround.SweepFiltered( wheelTrace,
-				anchor, down, axle, radius, width, reach, bump + sunk, radius + lastDrop[i] * travel, _sweepResult );
+				anchor, down, axle, radius, new Vector4( width, reach, bump + sunk, radius + lastDrop[i] * travel ), _sweepResult );
 			if ( allowRecovery && (!contact.Hit || contact.Distance <= radius - tuning.BumpTravel * scale - sunk + .01f) )
 			{
-				float rise = MathF.Max(0f,(transform.Position-anchor).Dot(up));
-				var recovery=wheelTrace.Ray(anchor+up*rise,anchor+down*(radius+travel)).Run();
-				if(recovery.Hit && !recovery.StartedSolid && recovery.Normal.Dot(up)>=NLWGround.MinimumGroundDot)
+				float rise = MathF.Max(0f,NLWGround.Dot((transform.Position-anchor),up));
+				var recovery=NLWGround.TireRay(wheelTrace,anchor+up*rise,anchor+down*(radius+travel)).Run();
+				if(recovery.Hit && !recovery.StartedSolid && NLWGround.Dot(recovery.Normal,up)>=0.5f)
 				{
 					float offset=recovery.Distance-rise;
 					if(offset<radius-tuning.BumpTravel*scale-sunk)
@@ -6375,16 +6427,16 @@ protected override void OnDestroy()
 				}
 			}
 			int wheelsOnSpring=1;
-			int touchingWheels=contact.Hit?1:0;
-			var touchingPoints=contact.Hit?contact.Point:Vector3.Zero;
+			
+			int touchingWheels=sharedSpring && contact.Hit?1:0;
+			var touchingPoints=touchingWheels>0?contact.Point:Vector3.Zero;
 			if ( tandem && !front )
 			{
 				if ( _trailingContact == null ) _trailingContact = new NLWWheelContact();
 				var trailing = NLWGround.SweepFiltered( wheelTrace,
-					anchor - forward * (TandemSpacing * scale), down, axle, radius, width, travel,
-					tuning.BumpTravel * scale + sunk, radius + lastDrop[i] * travel, _trailingContact );
+					anchor - forward * (TandemSpacing * scale), down, axle, radius, new Vector4( width, travel, tuning.BumpTravel * scale + sunk, radius + lastDrop[i] * travel ), _trailingContact );
 				wheelsOnSpring=2;
-				if(trailing.Hit)
+				if(sharedSpring && trailing.Hit)
 				{
 					touchingWheels++;
 					touchingPoints+=trailing.Point;
@@ -6403,12 +6455,40 @@ protected override void OnDestroy()
 				else if ( trailDistance < leadDistance ) contact = trailing;
 				contact.Distance = (leadDistance + trailDistance) * 0.5f;
 			}
-			var loadPoint=contact.Point;
-			if ( extraAxles )
+			
+			if ( sharedSpring )
 			{
-				float own=contact.Hit?contact.Distance:radius+reach;
-				float shared=AddExtraAxles(i,wheelTrace,contact,anchor,forward,down,axle,radius,width,reach,bump+sunk,
-					radius-bump-sunk,scale,wheelsOnSpring,touchingPoints,touchingWheels,out loadPoint);
+				float fullDrop=radius+reach;
+				float own=contact.Hit?contact.Distance:fullDrop;
+				float groupTotal=own*wheelsOnSpring;
+				float axleMount=wheelBase[i].x;
+				float axleMiddle=WheelAnchorOffset.x;
+				for(int k=0;k<extraLayout.Length;k++)
+				{
+					float axleX=extraLayout[k];
+					if((axleX>axleMiddle)!=front)continue;
+					if(_extraContact==null)_extraContact=new NLWWheelContact();
+					var extra=NLWGround.SweepFiltered(wheelTrace,anchor+forward*((axleX-axleMount)*scale),down,axle,radius, new Vector4( width, reach, bump+sunk, radius-bump-sunk ),_extraContact);
+					wheelsOnSpring++;
+					float extraDistance=extra.Hit?extra.Distance:fullDrop;
+					groupTotal+=extraDistance;
+					if(captureExtra)_extraDrops[2*k+i%2]=(extraDistance-radius)/scale;
+					if(!extra.Hit)continue;
+					if(!contact.Hit)
+					{
+						contact.Hit=true;
+						contact.Point=extra.Point;
+						contact.Normal=extra.Normal;
+						contact.Surface=extra.Surface;
+						contact.Body=extra.Body;
+					}
+					touchingPoints+=extra.Point;
+					touchingWheels++;
+				}
+				float shared=groupTotal/wheelsOnSpring;
+				contact.Distance=shared;
+				if(captureExtra)_extraSpringDrop[i]=(shared-radius)/scale;
+				loadPoint=touchingWheels>0?touchingPoints/touchingWheels:contact.Point;
 				if(tandem && !front)
 				{
 					float half=i==2?articulation.x:articulation.y;
@@ -6417,18 +6497,94 @@ protected override void OnDestroy()
 				}
 				else axleRise[i]=(shared-own)/scale;
 			}
-			if (!contact.Hit) drops[i]=reach/travel;
-            if ( contact.Hit )
+                wheelHit=contact.Hit;
+                pointAtWheel=contact.Point;
+                normalAtWheel=contact.Normal;
+                distanceAtWheel=contact.Distance;
+                roadBody=contact.Body;
+                materialAtWheel=contact.Surface;
+            }
+            else
+            {
+                var length = reach + radius;
+		var radial=down*radius;
+        var end=(anchor-radial)+down*length;
+		
+        var rotation=Rotation.LookAt(NLWGround.Cross(axle,up).Normal,axle);
+		var sweepBump = Math.Clamp( (bump+sunk), 0, radius );
+		var previousCenter = anchor + down * ((radius + lastDrop[i] * travel) - radius);
+		bool hubRay=true;
+        for ( var sweepLift = 1.0f; sweepLift >= 0.0f; sweepLift -= 0.5f )
+		{
+			var tr = NLWGround.TireCylinder( wheelTrace, width, radius, anchor - down * (sweepBump * sweepLift), end, rotation ).Run();
+			if ( tr.StartedSolid ) continue;
+			if ( !tr.Hit ) { hubRay=false; break; }
+			var normal=tr.Normal;
+            var hit=tr.HitPosition;
+            var alignment=(normal.z*up.z+(normal.y*up.y+normal.x*up.x));
+            if ( alignment < 0.5f ) break;
+			if ( NLWGround.Dot((hit - previousCenter),down) < 0 ) break;
+
+			var tilt=(normal.z*axle.z+(normal.y*axle.y+normal.x*axle.x));
+            var normalAxle=Math.Clamp(tilt,-1f,1f);
+			var support = tilt==0f ? radius : radius * MathF.Sqrt( MathF.Max( 0f, 1f - normalAxle * normalAxle ) )
+				+ width * 0.5f * MathF.Abs( normalAxle );
+			var sweepTravel = (support - NLWGround.Dot((anchor - hit),normal)) / -alignment;
+			var distance = radius + sweepTravel;
+			distance = Math.Clamp( distance, radius - sweepBump, length );
+			var center = anchor + down * (distance - radius);
+			var across=(axle-normal*tilt).Normal;
+
+			wheelHit = true;
+			distanceAtWheel = distance;
+			pointAtWheel = hit - across * NLWGround.Dot((hit - center),across);
+			normalAtWheel = normal;
+			materialAtWheel = tr.Surface;
+			roadBody = tr.Body;
+			hubRay=false;
+            break;
+		}
+
+		if(hubRay)
+        {
+            var ray = NLWGround.TireRay( wheelTrace, anchor, anchor + down * length ).Run();
+		if ( ray.Hit && !ray.StartedSolid && NLWGround.Dot(ray.Normal,up) >= 0.5f )
+            {
+		wheelHit = true;
+		distanceAtWheel = MathF.Max( ray.Distance, radius - sweepBump );
+		pointAtWheel = ray.HitPosition;
+		normalAtWheel = ray.Normal;
+		materialAtWheel = ray.Surface;
+		roadBody = ray.Body;
+		    }
+        }
+                if ( allowRecovery && (!wheelHit || distanceAtWheel <= radius - tuning.BumpTravel * scale - sunk + .01f) )
 			{
-				var pointAtWheel=contact.Point;
-                var normalAtWheel=contact.Normal;
-                var distanceAtWheel=contact.Distance;
-                var roadBody=contact.Body;
+				float rise = MathF.Max(0f,NLWGround.Dot((transform.Position-anchor),up));
+				var recovery=NLWGround.TireRay(wheelTrace,anchor+up*rise,anchor+down*(radius+travel)).Run();
+				if(recovery.Hit && !recovery.StartedSolid && NLWGround.Dot(recovery.Normal,up)>=0.5f)
+				{
+					float offset=recovery.Distance-rise;
+					if(offset<radius-tuning.BumpTravel*scale-sunk)
+					{
+						wheelHit=true;
+						distanceAtWheel=offset;
+						pointAtWheel=recovery.HitPosition;
+						normalAtWheel=recovery.Normal;
+						materialAtWheel=recovery.Surface;
+						roadBody=recovery.Body;
+					}
+				}
+			}
+            }
+            if(!wheelHit)drops[i]=reach/travel;
+            if(wheelHit)
+            {
                 bool hasRoadBody=roadBody.IsValid();
                 if(roadBody!=previousBody || !hasRoadBody)
                 {
                     previousBody=roadBody;
-                    var groundKind=hasRoadBody ? roadBody.BodyType.ToString() : "Static";
+                    var groundKind=hasRoadBody ? GroundMotion(roadBody) : "Static";
                     dynamicGround=groundKind=="Dynamic";
                     fixedGround=groundKind=="Static";
                 }
@@ -6437,27 +6593,31 @@ protected override void OnDestroy()
 				bool newPlane=grounded==1 || !lastPlane.Equals(normalAtWheel);
                 if(newPlane)
                 {
-                    upDot = normalAtWheel.Dot(up);
-                    bodyNormal=inverseBody*normalAtWheel;
-                    if(stabilize)inertiaNormal=localAxes*normalAtWheel;
+                    upDot = (normalAtWheel.z*up.z+(normalAtWheel.y*up.y+normalAtWheel.x*up.x));
+                    bodyNormal=normalAtWheel*inverseBody;
+                    if(stabilize)inertiaNormal=normalAtWheel*localAxes;
                     lastPlane=normalAtWheel;
                 }
-                var materialAtWheel=contact.Surface;
-                var surface=ReadRoad(i,materialAtWheel);
-				var loose = (surface >= NLWTireSurface.Grass) && (!dynamicGround);
-				if ( downforce > 0f && !(surface >= NLWTireSurface.Grass) && upDot > 0.8f && normalAtWheel.z > 0.5f )
+                
+                var surface=materialAtWheel==roadMaterials[i] && roadTime<reviewAt[i]
+                    ? roadKinds[i] : ReadRoad(i,materialAtWheel);
+				int surfaceId=(int)surface;
+                var loose = (surfaceId >= surfaceGrass) && (!dynamicGround);
+				if ( downforce > 0f && !(surfaceId >= surfaceGrass) && upDot > 0.8f && normalAtWheel.z > 0.5f )
 					pavedContacts++;
 				var ground = loose ? GroundFor(surface) : cleanRoad;
 				var tread = loose ? (front?treadFront:treadRear) : stockTread;
 				var groundVelocity = hasRoadBody ? roadBody.GetVelocityAtPoint( pointAtWheel ) : Vector3.Zero;
 				var contactVelocity = wheelBody.GetVelocityAtPoint( pointAtWheel ) - groundVelocity;
-				var verticalSpeed = contactVelocity.Dot( normalAtWheel );
-				if ( extraAxles )
+				var verticalSpeed = (contactVelocity.z*normalAtWheel.z+(contactVelocity.y*normalAtWheel.y+contactVelocity.x*normalAtWheel.x));
+				if ( sharedSpring )
 				{
-					verticalSpeed = (wheelBody.GetVelocityAtPoint( loadPoint ) - (hasRoadBody ? roadBody.GetVelocityAtPoint( loadPoint ) : Vector3.Zero)).Dot( normalAtWheel );
-					contactVelocity += normalAtWheel * (verticalSpeed - contactVelocity.Dot( normalAtWheel ));
+					var supportVelocity = NLWGround.Dot(wheelBody.GetVelocityAtPoint( loadPoint ) - (hasRoadBody ? roadBody.GetVelocityAtPoint( loadPoint ) : Vector3.Zero),normalAtWheel);
+					contactVelocity += normalAtWheel * (supportVelocity - verticalSpeed);
+					verticalSpeed=supportVelocity;
 				}
-                var lever=localAxes*(pointAtWheel-massCenter);
+				else if(extraAxles)loadPoint=pointAtWheel;
+                var lever=(pointAtWheel-massCenter)*localAxes;
                 
                 float shockSpeed=verticalSpeed;
                 if(stabilize)
@@ -6475,24 +6635,30 @@ protected override void OnDestroy()
 				if ( loose )
 				{
 					var onGround = contactVelocity - normalAtWheel * verticalSpeed;
-					var wheelSlip = MathF.Abs( speeds[i] * radius - onGround.Dot( wheelForward ) );
+					var wheelSlip = MathF.Abs( speeds[i] * radius - (onGround.z*wheelForward.z+(onGround.y*wheelForward.y+onGround.x*wheelForward.x)) );
 					if(soilMask==0)sinkResponse=1f-MathF.Exp(-11f*dt);
                     tireSink[i] = SoilDisplacement( i, ground, pointAtWheel, radius, width, mass, nominalLoad, scale, tread,
 						onGround.Length, wheelSlip, burnoutSpinning || (MathF.Abs( drive ) > 5000f && throttle > 0.24f), dt, sinkResponse );
-					var travelOffset = tireSink[i] * (2f * radius) / MathF.Max( NLWGround.MinimumGroundDot, upDot );
+					var travelOffset = tireSink[i] * (2f * radius) / MathF.Max( 0.5f, upDot );
 					distanceAtWheel = MathF.Min( distanceAtWheel + travelOffset, radius + reach );
 				}
 				var compression=travel-(distanceAtWheel-radius);
                 if(reach!=travel)compression=WorkingStroke(compression,travel,reach);
-				if ( radiusFactor == 1f && compression > 0f )
+				if ( shockSpeed < 0f )
+			damper *= 0.48f + 0.26f / (1f - shockSpeed / 100f);
+                float springStroke=ride>0f?RideStroke(compression,travel,bump,front?sagFront:sagRear,front?blendFront:blendRear):compression;
+                if ( radiusFactor == 1f && compression > 0f )
 				{
 					var normal=bodyNormal;
-					var support = MathF.Max( NLWGround.MinimumGroundDot, normal.z );
-					var deflection = LoadedTireDeflection( tuning, spring, mass, radius, travel, ride>0f?RideStroke(compression,travel,bump,front?sagFront:sagRear,front?blendFront:blendRear):compression, ratedTireLoad,
-						shockSpeed, support, damper );
+					var support = MathF.Max( 0.5f, normal.z );
+					float elasticLoad=springStroke<=linearEnd ? Math.Clamp((springStroke*springRate*spring-shockSpeed*damper)*support,0f,maxLoad)
+                    : SuspensionLoad( tuning, spring, mass, travel, springStroke, shockSpeed, support, damper );
+                    float deflection=Math.Clamp(elasticLoad/(front?stiffnessF:stiffnessR),0f,
+                        MathF.Min(radius*MaxTireDeflection,springStroke*support));
 					var travelOffset = deflection / support;
 					distanceAtWheel += travelOffset;
 					compression -= travelOffset;
+                    springStroke=ride>0f?RideStroke(compression,travel,bump,front?sagFront:sagRear,front?blendFront:blendRear):compression;
 					tireCompression[i] = deflection / radius;
 					tireNormalX[i] = normal.x;
 					tireNormalY[i] = normal.y;
@@ -6500,7 +6666,8 @@ protected override void OnDestroy()
 				drops[i] = (distanceAtWheel - radius) / travel;
 				var wheelBrake = turning && !ServiceBrakePressed?0f:burnoutHeld ? 1f : handbraking ? handbrake : front ? frontBrake : rearBrake;
 				var axleScrub = (front ? frontScrub : rearScrub) * (i % 2 == 0 ? 1f : -1f);
-				var load = SuspensionLoad( tuning, spring, mass, travel, ride>0f?RideStroke(compression,travel,bump,front?sagFront:sagRear,front?blendFront:blendRear):compression, shockSpeed, upDot, damper );
+				var load = springStroke<=linearEnd ? Math.Clamp((springStroke*springRate*spring-shockSpeed*damper)*upDot,0f,maxLoad)
+                    : SuspensionLoad( tuning, spring, mass, travel, springStroke, shockSpeed, upDot, damper );
 		
 				if(profileStop && compression>(front?limitFront:limitRear))
                     load+=BumpLoad(compression,travel,front?limitFront:limitRear,mass,front)*upDot;
@@ -6517,13 +6684,13 @@ protected override void OnDestroy()
 				}
 				if(newPlane || lastYaw!=yaw)
                 {
-                    tireForward=(wheelForward-normalAtWheel*wheelForward.Dot(normalAtWheel)).Normal;
-                    right=tireForward.Cross(normalAtWheel);
+                    tireForward=(wheelForward-normalAtWheel*(wheelForward.z*normalAtWheel.z+(wheelForward.y*normalAtWheel.y+wheelForward.x*normalAtWheel.x))).Normal;
+                    right=NLWGround.Cross(tireForward,normalAtWheel);
                     lastYaw=yaw;
                 }
-                var along = contactVelocity.Dot( tireForward );
-				var across = contactVelocity.Dot( right );
-                if(turning)across+=targetYaw*(pointAtWheel-Body.PhysicsBody.MassCenter).Dot(forward);
+                var along = (contactVelocity.z*tireForward.z+(contactVelocity.y*tireForward.y+contactVelocity.x*tireForward.x));
+				var across = (contactVelocity.z*right.z+(contactVelocity.y*right.y+contactVelocity.x*right.x));
+                if(turning)across+=targetYaw*NLWGround.Dot((pointAtWheel-massCenter),forward);
 				if(surfaceGrip==0f || materialAtWheel!=previousSurface)
                 {
                     surfaceGrip=NLWGround.TireGrip(materialAtWheel);
@@ -6533,7 +6700,7 @@ protected override void OnDestroy()
 				var contactGrip = loadRatio / (0.25f + 0.75f * MathF.Sqrt( loadRatio )) * surfaceGrip * gripScale
 					* (front ? roadGrips.x : roadGrips.y)
 					* (flat ? 0.31f : 1f) * (1f - aeroGripLoss);
-				int compoundIndex=loose?(int)surface:0;
+				int compoundIndex=loose?surfaceId:0;
                 float compound=front?_frontCompounds[compoundIndex]:_rearCompounds[compoundIndex];
                 contactGrip *= compound;
 				if ( driftKit && !flat && ground.Sink <= 0f )
@@ -6542,8 +6709,8 @@ protected override void OnDestroy()
                 var softContact = loose;
                 bool holding=canHold && (parked || wheelBrake>0f || throttle<.05f);
                 bool needsStop=softContact || wheelBrake>0f;
-				float longitudinalRate=!needsStop && !holding ? 0f : stabilize?ContactRate(lever,localAxes*tireForward,invInertia,mass,dt):mass/(WheelCount*dt);
-                float lateralRate=stabilize?ContactRate(lever,localAxes*right,invInertia,mass,dt):float.MaxValue;
+				float longitudinalRate=!needsStop && !holding ? 0f : stabilize?ContactRate(lever,tireForward*localAxes,invInertia,mass,dt):mass/(WheelCount*dt);
+                float lateralRate=stabilize?ContactRate(lever,right*localAxes,invInertia,mass,dt):3.40282347e38f;
                 var stoppingForce = needsStop ? MathF.Abs( along ) * longitudinalRate : 0f;
 				var forwardGrip = contactGrip;
 				var sideGrip = contactGrip;
@@ -6589,8 +6756,8 @@ protected override void OnDestroy()
 					var handbrakeGrip = MathX.Lerp( 1f, Math.Clamp( tuning.HandbrakeLateralGrip, 0f, 1f ), _handbrakeGripBlend );
 					rearGrip = MathF.Min( rearGrip, handbrakeGrip );
 				}
-				var sideLimit = MathF.Max( 1f, CorneringCapacity( tuning, slipAngle, peak, front ) * sideGrip * (front ? 1f : rearGrip * rearHold) );
-				var buildup = MathF.Sin( Math.Clamp( slipAngle / peak, 0f, 1f ) * MathF.PI * 0.5f );
+				var sideLimit = MathF.Max( 1f, (slipAngle<=peak?peakForce:CorneringCapacity( tuning, slipAngle, peak, front )) * sideGrip * (front ? 1f : rearGrip * rearHold) );
+				var buildup = MathF.Sin( Math.Clamp( slipAngle / peak, 0f, 1f ) * 3.14159274f * 0.5f );
 				var lateralDemand = -across * MathF.Min(lateralRate,lateralStiffness * sideGrip);
 				if ( !front && driftKit ) lateralDemand *= rearGrip;
 				var lateral = Math.Clamp( lateralDemand, -sideLimit * buildup, sideLimit * buildup );
@@ -6645,7 +6812,7 @@ protected override void OnDestroy()
 				var newSpin = handbraking && !poweredHold ? 0f : speeds[i].Approach( rollingSpin + drivenSlip, dt * 200f );
 				var slip = rollingSpin - newSpin;
 				var lateralSkid = MathF.Abs( across ) - MathF.Max( 55f, MathF.Abs( along ) * 0.13f );
-				var longitudinalSkid = loose || handbraking || burnoutSpinning || launching || (!front && _driftPhase != NLWDriftPhase.Grip)
+				var longitudinalSkid = loose || handbraking || burnoutSpinning || launching || (!front && driftPhase != gripPhase)
 					? MathF.Abs( slip ) * radius - (loose ? 38f : 65f) : 0f;
 				float intensity=0f;
                 if(lateralSkid>0f || longitudinalSkid>0f)
@@ -6665,18 +6832,18 @@ protected override void OnDestroy()
 				roadNormal += normalAtWheel * load;
 				rollingSpeeds[i] = rollingSpin;
 				driveGrip[i] = contactDriveGrip;
-				if ( surface == NLWTireSurface.Other && load > 0f && (!dynamicGround) )
+				if ( surfaceId == surfaceOther && load > 0f && (!dynamicGround) )
 				{
 					rollBySurface.x += MathF.Abs( rollingSpin * radius ) / WheelCount;
 					slipBySurface.x = MathF.Max( slipBySurface.x, intensity );
 					rollingContacts++;
 				}
-				if ( surface == NLWTireSurface.Road || surface == NLWTireSurface.Pavers )
+				if ( surfaceId == surfaceRoad || surfaceId == surfacePavers )
 				{
 					if ( load > 0f )
 					{
 						rollBySurface.x += MathF.Abs( rollingSpin * radius ) / WheelCount;
-						rollingContacts += surface == NLWTireSurface.Pavers ? 1 << 6 : 1;
+						rollingContacts += surfaceId == surfacePavers ? 1 << 6 : 1;
 						if ( _tireMud[i] > 0f ) ShedTireMud( i, (contactVelocity - normalAtWheel * verticalSpeed).Length, dt );
 					}
 					slipBySurface.x = MathF.Max( slipBySurface.x, intensity );
@@ -6688,15 +6855,15 @@ protected override void OnDestroy()
 					{
 						rollBySurface.y += MathF.Abs( wheelSpeed ) / WheelCount;
 						rollingContacts += 1 << 3;
-						if ( surface == NLWTireSurface.Gravel ) rollingContacts += 1 << 9;
-						if ( surface == NLWTireSurface.Mud || surface == NLWTireSurface.Sand
-							|| surface == NLWTireSurface.Grass ) rollingContacts += 1 << 12;
+						if ( surfaceId == surfaceGravel ) rollingContacts += 1 << 9;
+						if ( surfaceId == surfaceMud || surfaceId == surfaceSand
+							|| surfaceId == surfaceGrass ) rollingContacts += 1 << 12;
 					}
 					slipBySurface.y = MathF.Max( slipBySurface.y, intensity );
-					var motion = new Vector2(contactVelocity.Dot(forward),contactVelocity.Dot(leftAxis));
+					var motion = new Vector2((contactVelocity.z*forward.z+(contactVelocity.y*forward.y+contactVelocity.x*forward.x)),(contactVelocity.z*leftAxis.z+(contactVelocity.y*leftAxis.y+contactVelocity.x*leftAxis.x)));
                     var speedOnSoil = motion.Length;
                     var meters = (oldSoilMask & (1<<i)) != 0
-                        ? MathF.Min(pointAtWheel.Distance(lastSoil[i]),speedOnSoil * dt * 1.7f) * .0254f : 0f;
+                        ? MathF.Min((pointAtWheel-lastSoil[i]).Length,speedOnSoil * dt * 1.7f) * .0254f : 0f;
                     lastSoil[i]=pointAtWheel;
                     soilMask |= 1<<i;
                     if (fixedGround && !tandem && !tracked && normalAtWheel.Equals(Vector3.Up))
@@ -6797,7 +6964,7 @@ protected override void OnDestroy()
 		var target = pavedContacts >= 3 ? alignment : 0f;
 		_aeroGrip = recoveryTime <= 0f || target < _aeroGrip ? target : _aeroGrip.Approach( target, dt / recoveryTime );
 		var speed = Math.Clamp( ForwardSpeed / AeroReferenceSpeed, 0f, 1.15f );
-		Body.ApplyForce( Scene.PhysicsWorld.Gravity * (mass * downforce * _aeroGrip * speed * speed) );
+		Body.PhysicsBody.ApplyForce( Scene.PhysicsWorld.Gravity * (mass * downforce * _aeroGrip * speed * speed) );
 	}
 
 	private void ApplyAntiRoll( Vector3 up, int groundMask, Vector4 drops, float travel, NLWRollContact[] contacts, int leftIndex, float rate )
@@ -6818,8 +6985,9 @@ protected override void OnDestroy()
 		var transfer = Math.Clamp( rate * difference * support, -left.Load, right.Load );
 		if ( transfer == 0f ) return;
 		var force = up * transfer;
-		Body.ApplyForceAt( left.Point, force );
-		Body.ApplyForceAt( right.Point, -force );
+		var physics=Body.PhysicsBody;
+        physics.ApplyForceAt( left.Point, force );
+        physics.ApplyForceAt( right.Point, -force );
 	}
 
 	private float SpringMultiplier( bool front ) => Math.Clamp( front ? SpringScale.x : SpringScale.y, 0.7f, 1.5f ) * (Service.IsValid()?Service.FieldRate:1f);
@@ -6834,8 +7002,6 @@ protected override void OnDestroy()
 		    springCompression = compression + jounce * jounce / jounceTravel + MathF.Max( 0f, compression - travel ) * 2f;
         }
 		
-		if ( verticalSpeed < 0f )
-			damping *= 0.48f + 0.26f / (1f - verticalSpeed / 100f);
 		var load = springCompression * tuning.SpringRate * spring - verticalSpeed * damping;
 		return Math.Clamp( load * support, 0f, mass * 1400f );
 	}
@@ -7113,7 +7279,7 @@ private float ExtraWheelHeight(int i,int slot,int count,float offset,GameObject 
     var anchor=pose.PointToWorld(WheelAnchor(i)+Vector3.Forward*offset);
     var trace=Scene.Trace.IgnoreGameObjectHierarchy(GameObject.Root).WithoutTags(WheelTraceTags);
     if(_extraContact==null)_extraContact=new NLWWheelContact();
-    var hit=NLWGround.SweepFiltered(trace,anchor,-pose.Up,wheel.WorldRotation.Left,radius,width,travel*scale,bump,radius-bump,_extraContact);
+    var hit=NLWGround.SweepFiltered(trace,anchor,-pose.Up,wheel.WorldRotation.Left,radius, new Vector4( width, travel*scale, bump, radius-bump ),_extraContact);
     return WheelDrops[i]*travel-AxleRise[i]-(hit.Hit?(hit.Distance-radius)/scale:travel);
 }
 
