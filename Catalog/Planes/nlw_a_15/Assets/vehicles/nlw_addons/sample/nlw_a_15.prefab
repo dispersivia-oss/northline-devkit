@@ -669,7 +669,7 @@
         "LowSound": "sounds/nlw/craft/turbine.vsnd",
         "HighSound": "sounds/nlw/craft/jet_load.vsnd",
         "CoastSound": "sounds/nlw/craft/jet_load.vsnd",
-        "EngineRange": 7800
+        "EngineRange": 11700
       },
       {
         "__type": "NLWDamage",

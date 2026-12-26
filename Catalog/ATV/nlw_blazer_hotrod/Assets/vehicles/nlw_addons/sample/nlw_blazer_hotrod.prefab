@@ -286,7 +286,7 @@
         "__enabled": true,
         "Flags": 0,
         "CoastSound": "sounds/nlw/streams/gauntlet_classic/throttle_low.vsnd",
-        "EngineRange": 7500,
+        "EngineRange": 11250,
         "HighSound": "sounds/nlw/streams/gauntlet_classic/high.vsnd",
         "HornSound": {
           "Id": "545ff657-5f61-4270-890a-8a4029559528",

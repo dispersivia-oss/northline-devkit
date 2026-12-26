@@ -337,7 +337,7 @@
         "LowSound": "sounds/nlw/craft/blimp_low.vsnd",
         "HighSound": "sounds/nlw/craft/blimp_high.vsnd",
         "CoastSound": "sounds/nlw/craft/blimp_high.vsnd",
-        "EngineRange": 4700
+        "EngineRange": 7050
       },
       {
         "__type": "NLWDamage",

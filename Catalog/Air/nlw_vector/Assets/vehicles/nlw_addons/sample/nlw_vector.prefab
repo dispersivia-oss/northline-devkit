@@ -198,7 +198,7 @@
         "LowSound": "sounds/nlw/craft/jet_pack.vsnd",
         "HighSound": "sounds/nlw/craft/afterburner.vsnd",
         "CoastSound": "sounds/nlw/craft/afterburner.vsnd",
-        "EngineRange": 4700
+        "EngineRange": 7050
       },
       {
         "__type": "NLWDamage",

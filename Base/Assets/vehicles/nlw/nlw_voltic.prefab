@@ -413,7 +413,7 @@
         "__enabled": true,
         "Flags": 0,
         "CoastSound": "sounds/nlw/sports/infernus/throttle_low.vsnd",
-        "EngineRange": 8350,
+        "EngineRange": 12525,
         "HighSound": "sounds/nlw/sports/infernus/high.vsnd",
         "HornSound": {
           "Id": "545ff657-5f61-4270-890a-8a4029559528",

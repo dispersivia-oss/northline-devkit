@@ -476,7 +476,7 @@
         "__enabled": true,
         "Flags": 0,
         "CoastSound": "sounds/nlw/streams/hauler/mid.vsnd",
-        "EngineRange": 4200,
+        "EngineRange": 6300,
         "HighSound": "sounds/nlw/streams/hauler/high.vsnd",
         "HornSound": {
           "Id": "545ff657-5f61-4270-890a-8a4029559528",

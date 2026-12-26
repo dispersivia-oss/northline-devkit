@@ -244,7 +244,7 @@
         "LowSound": "sounds/nlw/craft/havok_prop.vsnd",
         "HighSound": "sounds/nlw/craft/havok_jet.vsnd",
         "CoastSound": "sounds/nlw/craft/havok_jet.vsnd",
-        "EngineRange": 7800
+        "EngineRange": 11700
       },
       {
         "__type": "NLWDamage",

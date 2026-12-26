@@ -325,7 +325,7 @@
         "__enabled": true,
         "Flags": 0,
         "CoastSound": "sounds/nlw/sedans/warrener/throttle_low.vsnd",
-        "EngineRange": 7400,
+        "EngineRange": 11100,
         "HighSound": "sounds/nlw/sedans/warrener/high.vsnd",
         "HornSound": {
           "Id": "545ff657-5f61-4270-890a-8a4029559528",

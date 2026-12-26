@@ -814,7 +814,7 @@
         "__enabled": true,
         "Flags": 0,
         "CoastSound": "sounds/nlw/sedans/granger/throttle_low.vsnd",
-        "EngineRange": 5600,
+        "EngineRange": 8400,
         "HighSound": "sounds/nlw/sports/monstrociti/high.vsnd",
         "HornSound": "sounds/nlw/sedans/horns/car_horn_med_2.vsnd",
         "IdleSound": "sounds/nlw/sports/monstrociti/idle.vsnd",

@@ -161,7 +161,9 @@ For a lamp on a trunk lid or a pop-up headlight, add a second `NLWLightSprites` 
 
 ### Fit the sounds and exhaust
 
-Keep the shared sounds while fitting the car. For custom sounds, import your own WAVs with their own metadata and appropriate loop settings. Assign the corresponding `.vsnd` resources to `NLWAudio.IdleSound`, `LowSound`, `HighSound`, `CoastSound`, `HornSound`, `StarterSound` and `SkidSound` as needed. `EngineRange` is `5600` on Aster. A service engine selection can supply a different sound bank. Test both the default and a swapped engine.
+Keep the shared sounds while fitting the car. For custom sounds, import your own WAVs with their own metadata and appropriate loop settings. Assign the corresponding `.vsnd` resources to `NLWAudio.IdleSound`, `LowSound`, `HighSound`, `CoastSound`, `HornSound`, `StarterSound` and `SkidSound` as needed. A service engine selection can supply a different sound bank. Test both the default and a swapped engine.
+
+`NLWAudio.EngineRange` sets the distance at which the engine loops fade to silence, in world units (inches). Aster uses `8400` (about 213 m). The range is 1200–13500. For distances above 9000, require [Northline Vehicles](https://steamcommunity.com/sharedfiles/filedetails/?id=3856802766) from 2026-12-26 (Steam manifest `9049763755528017697`) or later. Older versions cap the distance at 9000. Existing prefabs keep their explicit values. Tire noise and the horn have separate, shorter ranges. Both emergency siren tones reach up to 15000 units (381 m). Beacons can run silently.
 
 When the active idle clip ends in `/idle.vsnd`, the controller also looks in that directory for `mechanism.vsnd`, `intake.vsnd` and `wear.vsnd`. Include these compiled sounds in the package if using this convention. Move the particle effects linked by `NLWExhaust.Outlets` to the tailpipe tips (Aster `-112,±20,-10.4`). Aim them away from the car.
 

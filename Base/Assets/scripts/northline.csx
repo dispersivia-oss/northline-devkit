@@ -90,7 +90,7 @@ public sealed class NLWSignals : Component
 			_playing = SirenMode;
 			var sound = SirenMode == 1 ? Wail : Yelp;
 			_sirenEvent = SirenMode != 0 && sound.IsValid()
-				? new SoundEvent { Sounds = new List<SoundFile> { sound }, Distance = 3000f, DistanceAttenuation = true, OcclusionEnabled = true }
+				? new SoundEvent { Sounds = new List<SoundFile> { sound }, Distance = 15000f, DistanceAttenuation = true, OcclusionEnabled = true }
 				: null;
 		}
 		if ( _sirenEvent != null && (!_siren.IsValid() || _siren.Finished) )
@@ -2868,11 +2868,12 @@ private void RoadJets()
         }
         if(mode==5 || mode==6)
         {
-            if(mode==5)Play("sounds/nlw/craft/nlw_mk3_launch.vsnd",from,NLWAudioLevels.Impact());
+            if(mode==5)Play("sounds/nlw/craft/nlw_mk3_launch.vsnd",from,NLWAudioLevels.Gunfire());
             else Play("sounds/nlw/craft/nlw_mk3_boost.vsnd",from,NLWAudioLevels.Nitro()*.76f);
             return;
         }
-        if(mode!=3)Play(mode==4?"sounds/nlw/contacts/blast.vsnd":mode==0?"sounds/nlw/craft/burst.vsnd":mode==2?"sounds/nlw/craft/shell.vsnd":"sounds/nlw/craft/launch.vsnd",from,NLWAudioLevels.Impact());
+        if(mode==4)Play("sounds/nlw/contacts/blast.vsnd",from,NLWAudioLevels.Explosion());
+        else if(mode!=3)Play(mode==0?"sounds/nlw/craft/burst.vsnd":mode==2?"sounds/nlw/craft/shell.vsnd":"sounds/nlw/craft/launch.vsnd",from,NLWAudioLevels.Gunfire());
         var obj=Scene.CreateObject(false);
         obj.Name="Northline tracer";
         obj.Flags|=GameObjectFlags.NotNetworked|GameObjectFlags.NotSaved;
@@ -8044,7 +8045,8 @@ public sealed class NLWAudio : Component
 	[Property] public SoundFile SkidSound { get; set; }
 	[Property] public SoundFile HornSound { get; set; }
 	[Property] public SoundFile StarterSound { get; set; }
-	[Property, Range( 1200, 9000 )] public float EngineRange { get; set; } = 5600f;
+	[Property, Range( 1200, 13500 )] public float EngineRange { get; set; } = 8400f;
+	private float MotorRange => Math.Clamp( EngineRange, 1200f, 13500f );
 	/// <summary>
 	/// Play tire, suspension and gear sounds at full level for the people inside. Turn it off when the add-on brings
 	/// its own quieter engine sound.
@@ -8115,7 +8117,7 @@ public sealed class NLWAudio : Component
 		InitEngineStartup();
 		InitChassisSounds();
 		BindMotorDetails( IdleSound );
-		var range = Math.Clamp( EngineRange, 1200f, 9000f );
+		var range = MotorRange;
 		_idleEvent = CreateSoundEvent( IdleSound, range, true );
 		_lowEvent = CreateSoundEvent( LowSound, range, true );
 		_highEvent = CreateSoundEvent( HighSound, range, true );
@@ -8148,7 +8150,7 @@ public sealed class NLWAudio : Component
 	{
 		if(!Scene.Camera.IsValid())return 0f;
 		float distance=Scene.Camera.WorldPosition.Distance(Car.WorldTransform.PointToWorld(_motorPosition));
-		return Math.Clamp(distance/Math.Clamp(EngineRange,1200f,9000f),0f,1f);
+		return Math.Clamp(distance/MotorRange,0f,1f);
 	}
 	protected override void OnFixedUpdate()
 	{
@@ -8215,7 +8217,7 @@ public sealed class NLWAudio : Component
             float size=MathF.Max(.1f,MathF.Abs(car.WorldScale.x));
             car.TrafficDetail=occupied ? 0f : Math.Clamp((distance*lens/size-320f)/410f,0f,1f);
 			audio._traffic.Consider( ref count, next, active || local, distance,
-				Math.Clamp( audio.EngineRange, 1200f, 9000f ), local, audio.HornDown, car.TireSurfaceSlip.LengthSquared > 0.04f );
+				audio.MotorRange, local, audio.HornDown, car.TireSurfaceSlip.LengthSquared > 0.04f );
 		}
 		NLWTrafficAudio.Commit( count );
         var traffic=Math.Clamp((activeCars-5f)/9f,0f,1f);
@@ -8250,7 +8252,7 @@ public sealed class NLWAudio : Component
 		var distance = Scene.Camera.IsValid() ? Scene.Camera.WorldPosition.DistanceSquared( WorldPosition ) : 0f;
 		var edge = EffectsRange + 160f * MathF.Max( 1f, MathF.Abs( WorldScale.x ) );
 		var far = !_traffic.Full || distance > edge * edge;
-		var range = Math.Clamp( EngineRange, 1200f, 9000f );
+		var range = MotorRange;
 		var outside = far && Scene.Camera.WorldPosition.DistanceSquared( WorldTransform.PointToWorld( _motorPosition ) ) >= range * range;
 		if ( outside || (Car.Parked && !Car.EngineRunning && !HornDown && Car.Power<=0f) )
 		{
@@ -8370,7 +8372,7 @@ public sealed class NLWAudio : Component
 		Stop( ref _high );
 		Stop( ref _coast );
 		StopLayers();
-		var range = Math.Clamp( EngineRange, 1200f, 9000f );
+		var range = MotorRange;
 		var idle = bank == 0 ? IdleSound : shop.EngineClip( "idle", IdleSound );
 		BindMotorDetails( idle );
 		BindLayers(shop,range);
@@ -8432,7 +8434,7 @@ public sealed class NLWAudio : Component
 		_coastMix = _coastMix.LerpTo( coastTarget, Fade( coastTarget > _coastMix ? 12f : 20f, dt ) );
 
 		var enginePosition = Car.WorldTransform.PointToWorld( _motorPosition );
-		var range = Math.Clamp( EngineRange, 1200f, 9000f );
+		var range = MotorRange;
 		var audible = Scene.Camera is not { } camera || camera.WorldPosition.DistanceSquared( enginePosition ) < range * range;
 		var gain = audible ? EngineFalloff.Evaluate(EngineDistance()) * _engineEnvelope * EngineCabinGain * MotorGain * NLWAudioLevels.Motor() : 0f;
 		_bankPitch = Car.Service.IsValid() ? Car.Service.EnginePitch( _rev ) : 1f;
@@ -11591,14 +11593,15 @@ public sealed class NLWDamage : Component
 
 	private void PlayCrashSound( string path, Vector3 point, float speed = -1f )
 	{
-		if ( NLWAudioLevels.Impact() <= 0f ) return;
+		var level = path=="blast" ? NLWAudioLevels.Explosion() : NLWAudioLevels.Impact();
+		if ( level <= 0f ) return;
 		var file=SoundFile.Load("sounds/nlw/contacts/"+path+".vsnd");
 		if(!file.IsValid())return;
 		var sound=new SoundEvent{Sounds=new List<SoundFile>{file}, Distance=path=="blast"?3250f:1550f, DistanceAttenuation=true, OcclusionEnabled=true};
 		
 		if ( Scene.Camera.IsValid() && sound.Distance > 0f &&
 			Scene.Camera.WorldPosition.DistanceSquared( point ) > sound.Distance * sound.Distance ) return;
-		if ( !Budget().AllowSound( point, speed ) ) return;
+		if ( path!="blast" && !Budget().AllowSound( point, speed ) ) return;
 		_crashSounds.RemoveAll( s => !s.IsValid() || s.Finished );
 		if ( _crashSounds.Count >= 6 )
 		{
@@ -11610,7 +11613,7 @@ public sealed class NLWDamage : Component
 		if ( handle.IsValid() )
 		{
 			var gain = speed < 0f ? 1f : Math.Clamp( 0.09f + speed / 410f, 0.1f, 1f );
-			handle.Volume = MathF.Min( handle.Volume, 1f ) * gain * NLWAudioLevels.Impact();
+			handle.Volume = MathF.Min( handle.Volume, 1f ) * gain * level;
 			_crashSounds.Add( handle );
 		}
 	}
@@ -24807,12 +24810,13 @@ public static class NLWPreferences
     const string FileName = "nlw/options-v1.json";
     private static readonly float[] Defaults = new float[] { 0.8f, -1f, 0f, 0.65f, 1f, 1f, 1f, 1.45f, 0.8f,
         100f, 100f, 100f, 100f, 1f, 1f, 1f, 1f,
-        100f, 100f, 100f, 100f, 100f, 100f, 100f, 100f, 100f, 100f, 100f,
+        130f, 150f, 35f, 100f, 25f, 100f, 145f, 55f, 100f, 100f, 150f,
         0f, // 28: speed display, metric by default
         0f, // 29: invert full throttle on keyboard
         0f, // 30: reserve Aggressor spawning for the host and administrators
         1f, // 31: preload local vehicle textures on this client
-        1f // 32: show Northline instruments and sights on this client
+        1f, // 32: show Northline instruments and sights on this client
+        1f // 33: saves made with the new audio defaults
     };
     private static readonly float[] Values = new float[Defaults.Length];
 
@@ -24844,6 +24848,14 @@ public static class NLWPreferences
         return value >= 0.5f ? 1f : 0f;
     }
 
+    private static bool LegacyStockAudio( float[] saved )
+    {
+        if ( saved.Length < 28 || saved.Length > 33 ) return false;
+        for ( int i = 17; i <= 27; i++ )
+            if ( saved[i] != 100f ) return false;
+        return true;
+    }
+
     private static void Initialize()
     {
         if ( Values[16] != 0f ) return;
@@ -24853,8 +24865,12 @@ public static class NLWPreferences
         {
             var saved = FileSystem.Data.ReadJson<float[]>( FileName );
             if ( saved == null ) return;
+            bool useNewMix = LegacyStockAudio( saved );
             for ( int i = 0; i < Math.Min( Defaults.Length, saved.Length ); i++ )
+            {
+                if ( useNewMix && i >= 17 && i <= 27 ) continue;
                 if ( i != 16 ) Values[i] = Validate( i, saved[i] );
+            }
         }
         catch ( Exception )
         {
@@ -24924,6 +24940,8 @@ public static class NLWAudioLevels
     public static float Nitro() => Master() * NLWPreferences.Read( 25 ) * 0.01f;
     public static float Signals() => Master() * NLWPreferences.Read( 26 ) * 0.01f;
     public static float Impact() => Master() * NLWPreferences.Read( 27 ) * 0.01f;
+    internal static float Gunfire() => Impact() * 1.30f;
+    internal static float Explosion() => Impact() * 1.40f;
 }
 
 [Hide]

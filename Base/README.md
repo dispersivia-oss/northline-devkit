@@ -6,7 +6,9 @@ Northline adds 170 vehicles, a fuel pump and two service lifts to Sandbox in s&b
 
 ## Source snapshot
 
-**Workshop release 2026-12-26** (UTC+03:00) · Steam manifest `2871413448862452668` · Tested with s&box 26.12.18
+**Workshop release 2026-12-26** (UTC+03:00) · Steam manifest `9049763755528017697` · Tested with s&box 26.12.18
+
+Engine sounds travel 50% farther on all 168 powered vehicles. On most cars the range increases from 142 m to 213 m. Both emergency siren tones reach up to 381 m. The default volume is 35% for rolling tires and 25% for wheelspin and skidding. At the same slider settings, gunfire and missile launches are 30% louder and explosions are 40% louder. Breaking glass no longer silences a vehicle explosion.
 
 The optional [`NLWLightSprites` component](../docs/Vehicle-Setup.md#add-light-sprites) adds individual glows for headlights, running lights, brake lights, reverse lights and indicators. Sprites follow moving panels, lamp damage, repairs and workshop colors. Existing vehicles keep their lighting. Thanks to [Blackterio](https://github.com/Blackterio) for [PR #14](https://github.com/dispersivia-oss/northline-devkit/pull/14).
 
@@ -16,7 +18,7 @@ This editable project matches the [Northline Vehicles release on Steam Workshop]
 
 Heavy vehicles retain suspension support when tires sink deep into [soft ground](../docs/Other-Vehicles.md#trucks-utility-vehicles-buses-and-service-vehicles). A driver in a plain `BaseChair` can turn their head without pulling their hands off the wheel. The flashlight key controls the headlights in vehicles without `NorthlineService`.
 
-For a quieter custom engine, [configure `NLWAudio.RideMix`](../docs/Vehicle-Setup.md). Existing vehicles keep their previous sound balance. Thanks to [Blackterio](https://github.com/Blackterio) for [#8](https://github.com/dispersivia-oss/northline-devkit/pull/8), [#10](https://github.com/dispersivia-oss/northline-devkit/pull/10), [#11](https://github.com/dispersivia-oss/northline-devkit/pull/11) and [#12](https://github.com/dispersivia-oss/northline-devkit/pull/12).
+For a quieter custom engine, [configure `NLWAudio.RideMix`](../docs/Vehicle-Setup.md). Thanks to [Blackterio](https://github.com/Blackterio) for [#8](https://github.com/dispersivia-oss/northline-devkit/pull/8), [#10](https://github.com/dispersivia-oss/northline-devkit/pull/10), [#11](https://github.com/dispersivia-oss/northline-devkit/pull/11) and [#12](https://github.com/dispersivia-oss/northline-devkit/pull/12).
 
 Existing presets retain the previous fixes for vinyl on moving panels, gear lever animation and handbrake animation.
 
@@ -153,7 +155,7 @@ Install nitro at the workshop. Hold **Alt** while accelerating forward. The came
 
 - Open **Q → Northline → Settings → General → Interface** and turn off **Show vehicle HUD** to hide gauges, prompts, tank sights, flight markers and missile lock indicators across all Northline vehicles. Cabin instruments and the radial menu stay available. The HUD is on by default. Changes apply immediately and are saved per player.
 - **Show speed in mph** in the same section switches the HUD scale, speed readout and digital cabin displays from km/h to mph. Printed analog gauge markings stay the same. Each player keeps their own preference.
-- **Audio** controls master volume and individual sounds. Lower **Tire rolling noise** to reduce continuous road rumble. Tire slip, cobblestones and gravel have separate controls. At 0% a sound is muted. The default is 100% and the maximum is 150%. These settings are local to each player.
+- **Audio** sets vehicle volume for each player. The defaults are 130% overall, 150% for the engine and exhaust, 35% for tire rolling noise and 25% for wheelspin and skidding. The supercharger starts at 145%, the turbo at 55% and impacts at 150%. Other channels start at 100%. Each slider goes from 0% (muted) to 150%. The master volume scales every channel. **Collisions and glass** also controls gunfire, missile launches and explosions. Older profiles with all eleven sliders at 100% get the new defaults. Any other saved mix stays intact.
 - **General → Driving controls** covers steering response, throttle response and drift assistance. Only the host sees **Server**, with spawning and damage controls. Under **Camera**, adjust distance, height, movement, return delay and interior camera effects. The game saves these preferences.
 - **Q → Tools → Northline Vehicles · Workshop** contains 12 tuning tools. Right-click a vehicle to read a setting. To apply it with the left mouse button or reset it with **R**, the car must be on a fully raised workshop lift.
 

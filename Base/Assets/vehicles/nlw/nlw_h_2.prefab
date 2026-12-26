@@ -282,7 +282,7 @@
         "LowSound": "sounds/nlw/craft/military_rotor.vsnd",
         "HighSound": "sounds/nlw/craft/military_bass.vsnd",
         "CoastSound": "sounds/nlw/craft/military_bass.vsnd",
-        "EngineRange": 7800
+        "EngineRange": 11700
       },
       {
         "__type": "NLWDamage",

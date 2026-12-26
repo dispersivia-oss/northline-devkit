@@ -840,7 +840,7 @@
         "__enabled": true,
         "Flags": 0,
         "CoastSound": null,
-        "EngineRange": 5600,
+        "EngineRange": 8400,
         "HighSound": "sounds/nlw/sports/rotary/high.vsnd",
         "HornSound": "sounds/nlw/sports/horn.vsnd",
         "IdleSound": "sounds/nlw/sports/rotary/idle.vsnd",

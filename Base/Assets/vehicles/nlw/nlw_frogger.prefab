@@ -284,7 +284,7 @@
         "LowSound": "sounds/nlw/craft/generic_rotor.vsnd",
         "HighSound": "sounds/nlw/craft/generic_bass.vsnd",
         "CoastSound": "sounds/nlw/craft/generic_bass.vsnd",
-        "EngineRange": 7800
+        "EngineRange": 11700
       },
       {
         "__type": "NLWDamage",

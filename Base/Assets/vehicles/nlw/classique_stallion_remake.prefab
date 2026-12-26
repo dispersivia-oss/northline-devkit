@@ -706,7 +706,7 @@
           "Id": "fd75496b-6743-463f-ba2e-35c7617be78d",
           "Path": "sounds/nlw/streams/stallion/throttle_low.vsnd"
         },
-        "EngineRange": 5600,
+        "EngineRange": 8400,
         "HighSound": {
           "Id": "01309f69-3a50-41ca-9bb2-9ca909f05800",
           "Path": "sounds/nlw/streams/stallion/high.vsnd"

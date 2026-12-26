@@ -450,7 +450,7 @@
         "LowSound": "sounds/nlw/craft/stunt_motor.vsnd",
         "HighSound": "sounds/nlw/craft/prop.vsnd",
         "CoastSound": "sounds/nlw/craft/prop.vsnd",
-        "EngineRange": 7800
+        "EngineRange": 11700
       },
       {
         "__type": "NLWDamage",

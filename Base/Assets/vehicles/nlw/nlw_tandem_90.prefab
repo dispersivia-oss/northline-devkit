@@ -446,7 +446,7 @@
         "LowSound": "sounds/nlw/craft/heavy_rotor.vsnd",
         "HighSound": "sounds/nlw/craft/heavy_bass.vsnd",
         "CoastSound": "sounds/nlw/craft/heavy_bass.vsnd",
-        "EngineRange": 7800
+        "EngineRange": 11700
       },
       {
         "__type": "NLWDamage",

@@ -778,7 +778,7 @@
           "Id": "3d1f6195-495f-4cf7-9513-ead8cbc5a343",
           "Path": "sounds/nlw/streams/gauntlet_classic/throttle_low.vsnd"
         },
-        "EngineRange": 5600,
+        "EngineRange": 8400,
         "HighSound": {
           "Id": "193d19ed-3012-4ade-aae6-dc507fa9e308",
           "Path": "sounds/nlw/streams/gauntlet_classic/high.vsnd"

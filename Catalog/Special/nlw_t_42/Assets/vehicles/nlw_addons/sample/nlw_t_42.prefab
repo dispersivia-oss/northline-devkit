@@ -247,7 +247,7 @@
         "LowSound": "sounds/nlw/craft/rhino_low.vsnd",
         "HighSound": "sounds/nlw/craft/rhino_load.vsnd",
         "CoastSound": "sounds/nlw/craft/rhino_load.vsnd",
-        "EngineRange": 4700
+        "EngineRange": 7050
       },
       {
         "__type": "NLWDamage",

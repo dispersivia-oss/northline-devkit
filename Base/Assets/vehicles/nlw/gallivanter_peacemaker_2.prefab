@@ -847,7 +847,7 @@
         "__enabled": true,
         "Flags": 0,
         "CoastSound": "sounds/nlw/sedans/granger/throttle_low.vsnd",
-        "EngineRange": 5600,
+        "EngineRange": 8400,
         "HighSound": "sounds/nlw/sedans/granger/high.vsnd",
         "HornSound": {
           "Id": "545ff657-5f61-4270-890a-8a4029559528",

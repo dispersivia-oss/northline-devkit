@@ -760,7 +760,7 @@
           "Id": "cb80d08c-8a55-4d51-ae77-cd96e8d9e5dc",
           "Path": "sounds/nlw/streams/impaler_lx/throttle_low.vsnd"
         },
-        "EngineRange": 5600,
+        "EngineRange": 8400,
         "HighSound": {
           "Id": "911b5076-ffeb-4b77-9420-f87a163c6b65",
           "Path": "sounds/nlw/streams/impaler_lx/high.vsnd"
