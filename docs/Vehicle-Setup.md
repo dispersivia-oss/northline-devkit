@@ -125,7 +125,7 @@ For materials using `shaders/nlw_lamp_lens.shader`, pair `LensKeys` and `LensZon
 
 ### Add light sprites
 
-Add `NLWLightSprites` to the vehicle root for a glow on any lamp. It follows `NLWLamps`, including broken lamps and workshop colors. Existing prefabs work without changes. Require a [Northline Vehicles subscription](https://steamcommunity.com/sharedfiles/filedetails/?id=3856802766) that includes `scripts/nlw_light_sprites.csx` and `shaders/nlw_light_sprite.shader`. Leave both files in the base add-on. Omit the component if your add-on must also run on earlier releases.
+Add `NLWLightSprites` to the vehicle root for a glow on any lamp. It follows `NLWLamps`, including broken lamps and workshop colors. Existing prefabs work without changes. Require [Northline Vehicles](https://steamcommunity.com/sharedfiles/filedetails/?id=3856802766) from 2026-12-26 (Steam manifest `2871413448862452668`) or later. This release includes `scripts/nlw_light_sprites.csx` and `shaders/nlw_light_sprite.shader`. Leave both files in the base add-on. Omit the component if your add-on must also run on earlier releases.
 
 Each entry in `Points` is one sprite, in units from the object that holds the component. The other lists pair with it by index. Leave a list empty or short to use its defaults.
 

@@ -6,7 +6,9 @@ Northline adds 170 vehicles, a fuel pump and two service lifts to Sandbox in s&b
 
 ## Source snapshot
 
-**Workshop release 2026-12-26** (UTC+03:00) · Steam manifest `1428596590108775846` · Tested with s&box 26.12.18
+**Workshop release 2026-12-26** (UTC+03:00) · Steam manifest `2871413448862452668` · Tested with s&box 26.12.18
+
+The optional [`NLWLightSprites` component](../docs/Vehicle-Setup.md#add-light-sprites) adds individual glows for headlights, running lights, brake lights, reverse lights and indicators. Sprites follow moving panels, lamp damage, repairs and workshop colors. Existing vehicles keep their lighting. Thanks to [Blackterio](https://github.com/Blackterio) for [PR #14](https://github.com/dispersivia-oss/northline-devkit/pull/14).
 
 Motorcycles now support front and rear wheel tuning on the service lift. Trailing wheels follow the rear axle. For [additional axles](../docs/Other-Vehicles.md#additional-axles), enable `ShowExtraWheels` to apply the nearest axle’s settings. [Seat transfers](../docs/NLWDrive.md) work in both directions between `NLWSeat` and `Sandbox.BaseChair`. Thanks to [Blackterio](https://github.com/Blackterio) for [#9](https://github.com/dispersivia-oss/northline-devkit/pull/9) and [#13](https://github.com/dispersivia-oss/northline-devkit/pull/13).
 
