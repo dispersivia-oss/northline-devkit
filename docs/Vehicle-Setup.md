@@ -125,7 +125,7 @@ For materials using `shaders/nlw_lamp_lens.shader`, pair `LensKeys` and `LensZon
 
 ### Add light sprites
 
-Add `NLWLightSprites` to the vehicle root for a glow on any lamp. It follows `NLWLamps`, so headlights, high beams, brakes, reverse, signals, broken lamps and workshop colors need no extra setup. Existing prefabs work without changes. This component needs a Northline Vehicles release that includes `scripts/nlw_light_sprites.csx`.
+Add `NLWLightSprites` to the vehicle root for a glow on any lamp. It follows `NLWLamps`, including broken lamps and workshop colors. Existing prefabs work without changes. Require a [Northline Vehicles subscription](https://steamcommunity.com/sharedfiles/filedetails/?id=3856802766) that includes `scripts/nlw_light_sprites.csx` and `shaders/nlw_light_sprite.shader`. Leave both files in the base add-on. Omit the component if your add-on must also run on earlier releases.
 
 Each entry in `Points` is one sprite, in units from the object that holds the component. The other lists pair with it by index. Leave a list empty or short to use its defaults.
 
@@ -139,7 +139,7 @@ Each entry in `Points` is one sprite, in units from the object that holds the co
 | `Levels` | Intensity. 0 hides the sprite | 1 |
 | `Groups` | `bodygroup=choice`, such as `Bumper Front=1`. The sprite shows with that choice only | Always shown |
 
-This component gives the Aster larger brake lights and a wide signal at each corner. Paste it into the `Components` list of the root object in the prefab:
+This example gives the Aster larger brake lights and a wide signal at each corner. Paste it into the root object's `Components` list in the prefab. Give each additional copy a unique `__guid`.
 
 ```json
 {
@@ -155,7 +155,7 @@ This component gives the Aster larger brake lights and a wide signal at each cor
 
 When running and brake lights share a lens, use one sprite of each kind at the same point. They add up while braking. If the same red lamp is also the turn signal, set `SignalSides` on its brake and running sprites. It blinks on the signaling side and keeps working as a brake light on the other.
 
-A sprite is largest from straight ahead and disappears 60 degrees to the side. It also fades out when something covers the lamp. Place each point on the lens or slightly in front of it: a panel more than 8 units in front of the point starts to hide it. For headlights, use either `HeadlightGlows` or kinds 0 to 2, so the glows do not add up.
+A sprite is largest from straight ahead and disappears 60 degrees to the side. It also fades out when something covers the lamp. Place each point on the lens or slightly in front of it. A panel more than 8 units in front of the point starts to hide it. For headlights, use either `HeadlightGlows` or kinds 0 to 2, so the glows do not add up.
 
 For a lamp on a trunk lid or a pop-up headlight, add a second `NLWLightSprites` to the moving object and give its points in that object's space. Call `Refresh()` after changing the lists from code. `SetState(int)` lights kinds without `NLWLamps`, one bit per kind (`1 << 4` for the brakes). A sprite with a signal side also lights with that signal. `SetState(-1)` returns to the lamps. The call affects only the client that calls it.
 

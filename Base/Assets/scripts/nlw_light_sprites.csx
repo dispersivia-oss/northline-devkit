@@ -35,8 +35,9 @@ public sealed class NLWLightSprites : Component
 	private bool _unread = true;
 	private string[] _names;
 	private int[] _picks;
-	private string _choices;
+	private bool[] _choices;
 	private int _count;
+	private int _channels;
 	private float _reach;
 	private float _nextState;
 	private float _nextLook;
@@ -49,6 +50,7 @@ public sealed class NLWLightSprites : Component
 	/// </summary>
 	public void SetState( int kinds )
 	{
+		kinds = kinds < 0 ? -1 : kinds & 511;
 		if ( _manual == kinds ) return;
 		_manual = kinds;
 		_nextState = 0f;
@@ -94,7 +96,6 @@ public sealed class NLWLightSprites : Component
 		return Channels( lit, left, right, blink );
 	}
 
-	// Three groups of nine bits: sprites without a signal side, with the left one and with the right one.
 	private static int Channels( int lit, bool left, bool right, bool blink )
 	{
 		int blinking = blink ? 511 : 0;
@@ -103,6 +104,7 @@ public sealed class NLWLightSprites : Component
 
 	protected override void OnPreRender()
 	{
+		if ( Networking.IsDedicatedServer ) return;
 		var now = RealTime.Now;
 		if ( now >= _nextState )
 		{
@@ -123,16 +125,15 @@ public sealed class NLWLightSprites : Component
 		{
 			_nextLook = now + .2f;
 			if ( _damage != Lamps.DamageState || _front != Lamps.BeamTint || _rear != Lamps.RearTint ||
-				(_names != null && _choices != Choices()) ) _stale = true;
+				ChoicesChanged() ) _stale = true;
 		}
 		bool built = _stale;
 		if ( built ) Build();
-		if ( _count == 0 )
+		if ( _count == 0 || (lit & _channels) == 0 )
 		{
 			if ( _shown ) Hide();
 			return;
 		}
-		// The bounds have a margin, so they only follow the vehicle every few meters.
 		var pose = WorldTransform;
 		if ( built || !_shown || pose.Position.DistanceSquared( _boundsAt ) > Margin * Margin ) PlaceBounds( pose );
 		if ( _lit != lit || built ) _mesh.Attributes.Set( "NLWLitKinds", lit );
@@ -157,20 +158,21 @@ public sealed class NLWLightSprites : Component
 		_mesh.Bounds = new BBox( _boundsAt - reach, _boundsAt + reach );
 	}
 
-	// Reads every "bodygroup=choice" once. A rule for a bodygroup the chassis lacks is dropped, so its sprite always shows.
 	private void ReadGroups()
 	{
 		_names = null;
+		_choices = null;
 		if ( Groups == null || !Lamps.IsValid() || !Lamps.Chassis.IsValid() ) return;
-		var names = new string[Groups.Length];
-		var picks = new int[Groups.Length];
-		for ( int i = 0; i < Groups.Length; i++ )
+		int length = Points == null ? 0 : Math.Min( Groups.Length, Points.Length );
+		var names = new string[length];
+		var picks = new int[length];
+		for ( int i = 0; i < length; i++ )
 		{
 			var rule = Groups[i];
 			if ( string.IsNullOrEmpty( rule ) ) continue;
 			int split = rule.LastIndexOf( '=' );
 			int pick = 0;
-			bool valid = split > 0 && int.TryParse( rule.Substring( split + 1 ), out pick );
+			bool valid = split > 0 && int.TryParse( rule.Substring( split + 1 ), out pick ) && pick >= 0;
 			if ( valid )
 			{
 				try { Lamps.Chassis.GetBodyGroup( rule.Substring( 0, split ) ); }
@@ -186,6 +188,7 @@ public sealed class NLWLightSprites : Component
 			_names = names;
 			_picks = picks;
 		}
+		if ( _names != null ) _choices = new bool[length];
 	}
 
 	private bool Chosen( int at )
@@ -194,11 +197,12 @@ public sealed class NLWLightSprites : Component
 			!Lamps.IsValid() || !Lamps.Chassis.IsValid() || Lamps.Chassis.GetBodyGroup( _names[at] ) == _picks[at];
 	}
 
-	private string Choices()
+	private bool ChoicesChanged()
 	{
-		var shown = "";
-		for ( int i = 0; i < _names.Length; i++ ) shown += Chosen( i ) ? "1" : "0";
-		return shown;
+		if ( _choices == null ) return false;
+		for ( int i = 0; i < _choices.Length; i++ )
+			if ( _names[i] != null && Chosen( i ) != _choices[i] ) return true;
+		return false;
 	}
 
 	private static float Linear( float value ) => value <= .04045f ? value / 12.92f : MathF.Pow( (value + .055f) / 1.055f, 2.4f );
@@ -216,12 +220,14 @@ public sealed class NLWLightSprites : Component
 	{
 		_stale = false;
 		_count = 0;
+		_channels = 0;
 		_damage = Lamps.IsValid() ? Lamps.DamageState : 0;
 		_front = Lamps.IsValid() ? Lamps.BeamTint : new Color( 1f, .94f, .84f );
 		_rear = Lamps.IsValid() ? Lamps.RearTint : new Color( 1f, .045f, .025f );
 		if ( _unread ) ReadGroups();
 		_unread = false;
-		_choices = _names != null ? Choices() : null;
+		if ( _choices != null )
+			for ( int i = 0; i < _choices.Length; i++ ) _choices[i] = Chosen( i );
 		if ( Points == null || Points.Length == 0 || Networking.IsDedicatedServer )
 			return;
 		if ( !_mesh.IsValid() )
@@ -229,6 +235,7 @@ public sealed class NLWLightSprites : Component
 			var material = Material.FromShader( "shaders/nlw_light_sprite.shader" );
 			if ( !material.IsValid() ) return;
 			_mesh = new SceneDynamicObject( Scene.SceneWorld ) { Transform = WorldTransform, Material = material };
+			_mesh.RenderingEnabled = false;
 			_mesh.Flags.IsOpaque = false;
 			_mesh.Flags.IsTranslucent = true;
 			_mesh.Flags.CastShadows = false;
@@ -242,11 +249,21 @@ public sealed class NLWLightSprites : Component
 			int side = SignalSides != null && i < SignalSides.Length ? Math.Clamp( SignalSides[i], 0, 2 ) : 0;
 			float size = Sizes != null && i < Sizes.Length && Sizes[i] > 0f ? Sizes[i] : 30f;
 			float level = Levels != null && i < Levels.Length ? Levels[i] : 1f;
-			if ( level <= 0f || !Chosen( i ) ) continue;
-			if ( _damage != 0 && Lamps.IsLampBroken( WorldTransform.PointToWorld( point ) ) ) continue;
+			if ( level <= 0f || (_choices != null && i < _choices.Length && !_choices[i]) ) continue;
+			if ( _damage != 0 && Lamps.Car.IsValid() && Lamps.IsLampBroken( WorldTransform.PointToWorld( point ) ) ) continue;
 			var axis = Directions != null && i < Directions.Length ? Directions[i] : Vector3.Zero;
-			if ( axis.IsNearZeroLength ) axis = kind <= 2 || ((kind == 6 || kind == 7) && point.x > 0f) ? Vector3.Forward : Vector3.Backward;
+			if ( axis.IsNearZeroLength )
+			{
+				bool front = kind <= 2;
+				if ( kind == 6 || kind == 7 )
+				{
+					var vehicle = Lamps.IsValid() && Lamps.Car.IsValid() ? Lamps.Car.GameObject : GameObject.Root;
+					front = vehicle.WorldTransform.PointToLocal( WorldTransform.PointToWorld( point ) ).x > 0f;
+				}
+				axis = front ? Vector3.Forward : Vector3.Backward;
+			}
 			axis = axis.Normal;
+			_channels |= 1 << (kind + side * 9);
 			var color = LampColor( i, kind );
 			var light = new Vector4( color.r * level, color.g * level, color.b * level, 0f );
 			var a = Corner( point, axis, new Vector4( -1f, -1f, size * .5f, kind + side * 9 ), light );
