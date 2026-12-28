@@ -1685,6 +1685,7 @@ private void CloseWheel()
             if(!_pilotView.IsValid())_pilotView=rider.GetOrAddComponent<NLWRiderView>();
             _pilotView.Begin(this,rider);
             rider.ThirdPerson=!_cockpit;
+            if(_cockpit)_pilotView.ShowSeatedBody();
         }
         var blocked=menu || Input.Down("Menu",false) || Input.Down("Score",false);
         if(!blocked && Retractable && NLWKeys.Pressed(NLWKeys.Gear))ToggleGear(rider);
@@ -25873,7 +25874,7 @@ if(path=="models/nlw_catalog/craft/nlw_rune_cheburek_shell.vmdl"){ _dashMount=ne
 		var user=seat.GetOccupant();
 		if(!user.IsValid() || user.IsProxy) { RestoreView(); return; }
 		var cam=Scene.Camera;
-		if(_viewSeat!=seat || _viewer!=user || _rideCamera!=cam)
+		if(_viewSeat!=seat || _viewer!=user || _rideCamera!=cam || !_riderView.IsValid())
 		{
 			RestoreView();
 			_viewer=user;
@@ -25894,9 +25895,7 @@ if(path=="models/nlw_catalog/craft/nlw_rune_cheburek_shell.vmdl"){ _dashMount=ne
 		_gunBlend=turret?_gunBlend.Approach(aiming?1f:0f,Time.Delta*5.5f):0f;
 		if(!shop && !_deckFocus && _deckZoom<=0f && !_wheelOpen && !_gunner && NLWKeys.ViewPressed()) SwitchView();
 		user.ThirdPerson=shop || !_cockpit || _gunBlend>0f;
-		user.HideBodyInFirstPerson=false;
-		user.ShowArmsInFirstPerson=true;
-		user.UseFirstPersonAnimation=false;
+		_riderView.ShowSeatedBody();
 		var boostAngle=_cockpit && !shop?_car.NitroIntensity*MathF.Min(1f,NLWPreferences.Read(7))*6f:0f;
         _boostFov=_boostFov.LerpTo(boostAngle,1f-MathF.Exp(-(boostAngle>_boostFov?17f:11f)*MathF.Min(Time.Delta,0.1f)));
         if(shop || !_cockpit || (boostAngle==0f && _boostFov<0.02f)) _boostFov=0f;
@@ -28186,6 +28185,8 @@ public sealed class NLWRiderView : Component
     private Component _owner;
     private bool _third, _hideBody, _showArms, _firstAnim;
     private int _exitFrames;
+    private IDisposable _render;
+    private readonly NLWRiderBody _body = new();
 
     internal void Begin( Component owner, PlayerController user )
     {
@@ -28200,6 +28201,15 @@ public sealed class NLWRiderView : Component
         }
         _owner = owner;
         _exitFrames = 0;
+        _render ??= Scene.AddHook( GameObjectSystem.Stage.PrepareRender, 2300, PrepareBody, "Northline", "Seated body" );
+    }
+
+    internal void ShowSeatedBody()
+    {
+        _user.HideBodyInFirstPerson = false;
+        if ( !_hideBody ) return;
+        _user.ShowArmsInFirstPerson = true;
+        _user.UseFirstPersonAnimation = false;
     }
 
     internal void End( Component owner )
@@ -28207,14 +28217,37 @@ public sealed class NLWRiderView : Component
         if ( _owner != owner || _exitFrames > 0 ) return;
         _owner = null;
         _exitFrames = 2;
+        StopRendering();
         if ( !_user.IsValid() ) return;
         _user.ThirdPerson = _third;
         RestoreBody();
     }
 
+    private void PrepareBody()
+    {
+        if ( !Active || !_owner.IsValid() || !_owner.Active || !_user.IsValid() || !_user.Active ||
+            _user.IsProxy || !_user.UseCameraControls || _user.ThirdPerson || _user.HideBodyInFirstPerson ||
+            !_user.Renderer.IsValid() || !_user.Renderer.Active || !_user.Renderer.Model.IsValid() )
+        {
+            _body.Clear();
+            return;
+        }
+        _body.Apply( _user.Renderer );
+    }
+
+    private void StopRendering()
+    {
+        _render?.Dispose();
+        _render = null;
+        _body.Clear();
+    }
+
+    protected override void OnDestroy() => StopRendering();
+
     private void RestoreBody()
     {
         _user.HideBodyInFirstPerson = _hideBody;
+        if ( !_hideBody ) return;
         _user.ShowArmsInFirstPerson = _showArms;
         _user.UseFirstPersonAnimation = _firstAnim;
     }
@@ -28224,12 +28257,224 @@ public sealed class NLWRiderView : Component
         if ( !_user.IsValid() ) { Destroy(); return; }
         if ( _owner.IsValid() && _owner.Active ) return;
         if ( _exitFrames == 0 ) End( _owner );
-        if ( !_user.GetComponentInParent<BaseChair>().IsValid() &&
-            !_user.HideBodyInFirstPerson && _user.ShowArmsInFirstPerson && !_user.UseFirstPersonAnimation )
-            RestoreBody();
+        if ( _hideBody && !_user.GetComponentInParent<BaseChair>().IsValid() &&
+            _user.ShowArmsInFirstPerson && !_user.UseFirstPersonAnimation )
+        {
+            _user.ShowArmsInFirstPerson = _showArms;
+            _user.UseFirstPersonAnimation = _firstAnim;
+        }
         if ( --_exitFrames == 0 ) Destroy();
     }
 }
+
+internal sealed class NLWRiderBody
+{
+    private const string Hidden = "firstperson-hidden";
+    private sealed class Part
+    {
+        public SkinnedModelRenderer Source, View;
+        public Model Model;
+        public GameObject Object;
+        public bool OwnTag, StandIn, Paint;
+        public string Slots;
+        public int Root;
+        public bool[] Mask;
+
+        public bool Current( SkinnedModelRenderer body ) => Source.IsValid() && Source.Active &&
+            Source.Model == Model && Object.IsAncestor( body.GameObject );
+
+        public void Release()
+        {
+            if ( OwnTag && Object.IsValid() ) Object.Tags.Remove( "firstperson-hidden" );
+            OwnTag = false;
+            if ( View.IsValid() )
+            {
+                if ( View.SceneModel.IsValid() ) View.SceneModel.RenderingEnabled = false;
+                View.GameObject.Destroy();
+            }
+            View = null;
+            Slots = null;
+        }
+    }
+
+    private SkinnedModelRenderer _body;
+    private Model _model;
+    private readonly List<Part> _parts = new();
+    private int _children;
+    private float _nextSearch;
+
+    public void Clear()
+    {
+        foreach ( var part in _parts ) part.Release();
+        _parts.Clear();
+        _body = null;
+        _model = null;
+    }
+
+    public void Apply( SkinnedModelRenderer body )
+    {
+        if ( _body != body || _model != body.Model )
+        {
+            Clear();
+            _body = body;
+            _model = body.Model;
+            _nextSearch = 0;
+        }
+        for ( int i = _parts.Count - 1; i >= 0; --i )
+        {
+            var part = _parts[i];
+            if ( part.Current( body ) ) continue;
+            part.Release();
+            _parts.RemoveAt( i );
+            _nextSearch = 0;
+        }
+        if ( _children != body.GameObject.Children.Count || RealTime.Now >= _nextSearch )
+            FindParts();
+        foreach ( var part in _parts )
+            if ( part.Mask != null ) Pose( part );
+    }
+
+    private void FindParts()
+    {
+        _children = _body.GameObject.Children.Count;
+        _nextSearch = RealTime.Now + 0.25f;
+        foreach ( var source in _body.GetComponentsInChildren<SkinnedModelRenderer>() )
+        {
+            if ( source == _body || !source.IsValid() || !source.Active || !source.Model.IsValid() ||
+                source.Tags.Has( "viewmodel" ) || source.Tags.Has( "firstperson" ) ) continue;
+            Part known = null;
+            foreach ( var part in _parts )
+                if ( part.Source == source ) { known = part; break; }
+            if ( known == null ) _parts.Add( Measure( source ) );
+            else if ( known.View.IsValid() ) Match( known );
+        }
+    }
+
+    private Part Measure( SkinnedModelRenderer source )
+    {
+        var obj = source.GameObject;
+        var part = new Part { Source = source, Model = source.Model, Object = obj };
+        part.StandIn = obj.Parent == _body.GameObject && obj.Name == "Player Model" &&
+            obj.Tags.Has( "playerbody", false ) && !source.BoneMergeTarget.IsValid();
+        var target = source.BoneMergeTarget;
+        part.Paint = target.IsValid() && target != _body && obj.Parent == target.GameObject &&
+            target.Model == part.Model && obj.Name.StartsWith( "Picasso paint" );
+        if ( !part.StandIn && !part.Paint && part.Model == _model ) return part;
+        var bones = part.Model.Bones;
+        var root = bones.GetBone( "head" );
+        if ( root == null )
+        {
+            foreach ( var bone in bones.AllBones )
+            {
+                var name = bone.Name.TrimEnd( '0', '1', '_' );
+                if ( !name.EndsWith( "head", StringComparison.OrdinalIgnoreCase ) ) continue;
+                root = bone;
+                break;
+            }
+        }
+        if ( root == null ) return part;
+        while ( root.Parent != null && root.Parent.Name.Contains( "neck", StringComparison.OrdinalIgnoreCase ) )
+            root = root.Parent;
+        part.Root = root.Index;
+        var mask = new bool[bones.AllBones.Count];
+        bool missing = part.StandIn || part.Paint;
+        foreach ( var bone in bones.AllBones )
+        {
+            for ( var parent = bone; parent != null; parent = parent.Parent )
+            {
+                if ( parent != root ) continue;
+                mask[bone.Index] = true;
+                if ( _model.Bones.GetBone( bone.Name ) == null ) missing = true;
+                break;
+            }
+        }
+        if ( missing ) part.Mask = mask;
+        return part;
+    }
+
+    private void Match( Part part )
+    {
+        var source = part.Source;
+        if ( part.StandIn || source.Tags.Has( "playerbody" ) || source.Tags.Has( "pmc_visual" ) )
+        {
+            var slots = source.Serialize()?["Materials"]?["indexed"];
+            var signature = slots?.ToString();
+            if ( signature != part.Slots )
+            {
+                var data = new System.Text.Json.Nodes.JsonObject();
+                var materials = new System.Text.Json.Nodes.JsonObject();
+                if ( slots != null ) materials["indexed"] = slots.DeepClone();
+                data["Materials"] = materials;
+                part.View.DeserializeImmediately( data );
+                part.Slots = signature;
+            }
+        }
+        part.View.CopyFrom( source );
+        if ( source.Morphs != null && part.View.Morphs != null )
+        {
+            foreach ( var key in source.Morphs.Names )
+            {
+                var value = source.Morphs.Get( key );
+                if ( MathF.Abs( value - part.View.Morphs.Get( key ) ) > 0.001f ) part.View.Morphs.Set( key, value );
+            }
+        }
+        part.View.Attributes.Set( "skin_age", source.Attributes.GetFloat( "skin_age", 0f ) );
+        part.View.Attributes.Set( "skin_tint", source.Attributes.GetFloat( "skin_tint", 0f ) );
+        part.View.UseAnimGraph = false;
+        part.View.RenderType = ModelRenderer.ShadowRenderType.Off;
+        if ( part.View.MaterialOverride != source.MaterialOverride ) part.View.MaterialOverride = source.MaterialOverride;
+    }
+
+    private bool VisibleInSeat( Part part )
+    {
+        if ( part.OwnTag || !part.Object.Tags.Has( Hidden ) ) return true;
+        if ( part.StandIn && !_body.RenderOptions.Game ) return true;
+        if ( !part.Paint || part.Object.Tags.Has( Hidden, false ) ) return false;
+        foreach ( var parent in _parts )
+            if ( parent.Source == part.Source.BoneMergeTarget ) return parent.View.IsValid();
+        return false;
+    }
+
+    private void Pose( Part part )
+    {
+        var source = part.Source;
+        var live = source.SceneModel;
+        if ( !live.IsValid() || !live.RenderingEnabled || !source.RenderOptions.Game ||
+            source.RenderType == ModelRenderer.ShadowRenderType.ShadowsOnly ||
+            !VisibleInSeat( part ) )
+        {
+            if ( part.OwnTag || part.View.IsValid() ) part.Release();
+            return;
+        }
+        if ( !part.View.IsValid() )
+        {
+            var go = source.Scene.CreateObject( false );
+            go.Name = "Northline seated body";
+            go.Flags = GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked;
+            go.Tags.Add( "firstperson" );
+            go.WorldTransform = source.WorldTransform;
+            part.View = go.AddComponent<SkinnedModelRenderer>();
+            Match( part );
+            go.Enabled = true;
+        }
+        var copy = part.View.SceneModel;
+        if ( !copy.IsValid() ) { part.Release(); return; }
+        if ( !part.Object.Tags.Has( Hidden ) )
+        {
+            part.Object.Tags.Add( Hidden );
+            part.OwnTag = true;
+        }
+        part.View.WorldTransform = source.WorldTransform;
+        copy.Transform = live.Transform;
+        copy.ColorTint = live.ColorTint;
+        copy.MeshGroupMask = live.MeshGroupMask;
+        var anchor = live.GetBoneWorldTransform( part.Root ).WithScale( 0f );
+        for ( int i = 0; i < part.Mask.Length; ++i )
+            copy.SetBoneWorldTransform( i, part.Mask[i] ? anchor : live.GetBoneWorldTransform( i ) );
+        copy.Bounds = live.Bounds;
+    }
+}
+
 
 public sealed class NLWInstrumentText
 {

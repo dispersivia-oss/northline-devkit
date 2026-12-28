@@ -6,9 +6,13 @@ Northline adds 170 vehicles, a fuel pump and two service lifts to Sandbox in s&b
 
 ## Source snapshot
 
-**Workshop release 2026-12-27** (UTC+03:00) · Steam manifest `6542282280791413381` · Tested with s&box 26.12.26
+**Workshop release 2026-12-29** (UTC+03:00) · Steam manifest `4756727196723926672` · Tested with s&box 26.12.26
 
-**Multiplayer and mounted weapons**
+**First-person view with custom characters**
+
+Hair, ears and other parts of custom player models stay out of the driver’s and passengers’ view. Northline uses a single seated pose in the cabin and restores your first-person settings when you get out. This update adds compatibility with PICASSO, Legs for Sandbox and Modular Player Model Changer. Thanks to [Blackterio](https://github.com/Blackterio) for [PR #16](https://github.com/dispersivia-oss/northline-devkit/pull/16).
+
+**Multiplayer and mounted weapons** · Steam manifest `6542282280791413381`
 
 Machine guns and miniguns fitted at the military workshop now damage targets for both the host and connected drivers. A passenger changing seats no longer interrupts the driver’s radial menu. Seats recover their exit points when a vehicle arrives in several network updates.
 
@@ -219,6 +223,8 @@ Tap **E** by a door to enter. Hold **E** to open or close it. Drive with **WASD*
 - With hydraulics installed, **Num +/−** raises or lowers the vehicle. **Num 5** resets the suspension. **Num 8/2** controls the front and rear axles. **Num 4/6** controls the left and right sides. The corner keys move individual wheels.
 
 Hold the **middle mouse button**, point at a sector and release. Left-click a submenu action or right-click to close. The driver can control ignition, headlights, indicators, horn, seats and cameras. Neon, hydraulics and the receiver appear after installation. Extra lamps and beacons depend on the parts fitted under **Body**. On equipped vehicles, open **Emergency signals** to switch on the beacons, choose a long or short siren tone or mute it. Passengers can select a seat and a camera.
+
+**Custom characters in the cabin.** Northline hides extra head and hair bones in the local first-person view for drivers and passengers. Other players still see the complete character. [PICASSO](https://steamcommunity.com/sharedfiles/filedetails/?id=3847505906), [Modular Player Model Changer](https://steamcommunity.com/sharedfiles/filedetails/?id=3845612431) and [Legs for Sandbox](https://steamcommunity.com/sharedfiles/filedetails/?id=3855813536) are optional. The seated pose supplies the legs in the cabin. Your usual first-person settings return when you leave. Thanks to [Blackterio](https://github.com/Blackterio) for identifying the missing bones and proposing [PR #16](https://github.com/dispersivia-oss/northline-devkit/pull/16).
 
 In the driver's seat, the camera eases back under acceleration and leans forward under braking. The view widens at speed. During a slide, your gaze follows the direction of travel even as you countersteer. Automatic steering of the view fades as you look around with the mouse. Under **Q → Northline → Settings → Camera → Cockpit view**, adjust **Cockpit inertia and impacts** and **Cockpit turn and drift look ahead** separately. Set both to zero to disable these effects.
 
