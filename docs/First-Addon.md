@@ -42,6 +42,7 @@ This example changes `studio__aster64` to `orion__comet`. Make a backup, close t
 - Update `Title` in the project file. Replace every `nlw_addons/studio/aster64` in `Resources` with `nlw_addons/orion/comet`. Update `Prefab` and `LocalIcon` in the registration. Update paths to your own assets in the prefab. Keep references to shared assets under `models/nlw_catalog/` and `sounds/nlw/` until you replace each part.
 - Replace the temporary PNG with your own icon. Rename the three matching `.meta` files alongside the assets. For a new item, generate **three different UUIDs**, one for each file's `guid`. On Windows, run `New-Guid` in PowerShell once per file. Keep internal `__guid`, `go` and `component_id` references consistent. Preserve your new metadata on subsequent updates.
 - Put models, materials and sounds in your own folders. List assets loaded by path in `Resources`, including raw PNGs and any files in nested folders. Check the compiled models, materials and sounds in the editor. See [Fitting a car](Vehicle-Setup.md) or [Building other vehicle types](Other-Vehicles.md).
+- If you add scripts, give every type a unique prefix, including private nested classes. For example, use `OrionCometPart` for a helper class. Sandbox loads scripts from multiple add-ons together, so a generic name like `Part` can cause a `Duplicate type declaration` error and prevent another script from loading.
 
 ## Publish on Steam Workshop
 

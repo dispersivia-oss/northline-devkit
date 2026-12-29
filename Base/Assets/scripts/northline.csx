@@ -2682,7 +2682,7 @@ private bool FieldArmed => Service.IsValid() && Service.Armed;
             if(g==4)
             {
                 var velocity=direction*5100f+Body.Velocity;
-                _rounds.Add(new Shot{Position=muzzle,Velocity=velocity,Attacker=rider.GameObject,Life=4f});
+                _rounds.Add(new NLWWeaponShot{Position=muzzle,Velocity=velocity,Attacker=rider.GameObject,Life=4f});
                 Body.Velocity-=direction*3f;
                 Flash(muzzle,velocity,1);
                 continue;
@@ -3062,7 +3062,7 @@ private void RoadJets()
     }
 }
 
-    private sealed class Shot
+    private sealed class NLWWeaponShot
     {
         public Vector3 Position;
         public Vector3 Velocity;
@@ -3072,7 +3072,7 @@ private void RoadJets()
         public GameObject Target;
         public int Kind;
     }
-    private readonly List<Shot> _rounds=new List<Shot>();
+    private readonly List<NLWWeaponShot> _rounds=new List<NLWWeaponShot>();
     private float _port=1f;
     [Sync(SyncFlags.FromHost)] public int NextGun {get;private set;}
     private int _railIndex;
@@ -3200,7 +3200,7 @@ private void RoadJets()
             var locked=Hoverbike && LockFraction>=1f && LockTarget.IsValid();
             if(locked)direction=(LockPoint-muzzle).Normal;
             var velocity=direction*(Armament==3?ShellSpeed:5100f)+(Hoverbike?Vector3.Zero:Body.Velocity);
-            _rounds.Add(new Shot{Position=muzzle,Velocity=velocity,Attacker=attacker,Life=4f,Shell=Armament==3,Target=locked?LockTarget:null,Kind=locked?LockKind:0});
+            _rounds.Add(new NLWWeaponShot{Position=muzzle,Velocity=velocity,Attacker=attacker,Life=4f,Shell=Armament==3,Target=locked?LockTarget:null,Kind=locked?LockKind:0});
             Body.Velocity-=direction*(Armament==3?19f:3f);
             Flash(muzzle,velocity,Armament==3?2:Hoverbike?5:1);
             return;
@@ -3549,7 +3549,7 @@ private void RoadJets()
         LockPoint=point;
         LockFraction=MathF.Min(1f,LockFraction+dt/LockTime);
     }
-    private void Guide(Shot shot,float dt)
+    private void Guide(NLWWeaponShot shot,float dt)
     {
         if(!TargetCenter(shot.Target,shot.Kind,out var point)){shot.Target=null;return;}
         var bearing=(point-shot.Position).Normal;
@@ -28270,7 +28270,7 @@ public sealed class NLWRiderView : Component
 internal sealed class NLWRiderBody
 {
     private const string Hidden = "firstperson-hidden";
-    private sealed class Part
+    private sealed class NLWRiderBodyPart
     {
         public SkinnedModelRenderer Source, View;
         public Model Model;
@@ -28299,7 +28299,7 @@ internal sealed class NLWRiderBody
 
     private SkinnedModelRenderer _body;
     private Model _model;
-    private readonly List<Part> _parts = new();
+    private readonly List<NLWRiderBodyPart> _parts = new();
     private int _children;
     private float _nextSearch;
 
@@ -28342,7 +28342,7 @@ internal sealed class NLWRiderBody
         {
             if ( source == _body || !source.IsValid() || !source.Active || !source.Model.IsValid() ||
                 source.Tags.Has( "viewmodel" ) || source.Tags.Has( "firstperson" ) ) continue;
-            Part known = null;
+            NLWRiderBodyPart known = null;
             foreach ( var part in _parts )
                 if ( part.Source == source ) { known = part; break; }
             if ( known == null ) _parts.Add( Measure( source ) );
@@ -28350,10 +28350,10 @@ internal sealed class NLWRiderBody
         }
     }
 
-    private Part Measure( SkinnedModelRenderer source )
+    private NLWRiderBodyPart Measure( SkinnedModelRenderer source )
     {
         var obj = source.GameObject;
-        var part = new Part { Source = source, Model = source.Model, Object = obj };
+        var part = new NLWRiderBodyPart { Source = source, Model = source.Model, Object = obj };
         part.StandIn = obj.Parent == _body.GameObject && obj.Name == "Player Model" &&
             obj.Tags.Has( "playerbody", false ) && !source.BoneMergeTarget.IsValid();
         var target = source.BoneMergeTarget;
@@ -28392,7 +28392,7 @@ internal sealed class NLWRiderBody
         return part;
     }
 
-    private void Match( Part part )
+    private void Match( NLWRiderBodyPart part )
     {
         var source = part.Source;
         if ( part.StandIn || source.Tags.Has( "playerbody" ) || source.Tags.Has( "pmc_visual" ) )
@@ -28425,7 +28425,7 @@ internal sealed class NLWRiderBody
         if ( part.View.MaterialOverride != source.MaterialOverride ) part.View.MaterialOverride = source.MaterialOverride;
     }
 
-    private bool VisibleInSeat( Part part )
+    private bool VisibleInSeat( NLWRiderBodyPart part )
     {
         if ( part.OwnTag || !part.Object.Tags.Has( Hidden ) ) return true;
         if ( part.StandIn && !_body.RenderOptions.Game ) return true;
@@ -28435,7 +28435,7 @@ internal sealed class NLWRiderBody
         return false;
     }
 
-    private void Pose( Part part )
+    private void Pose( NLWRiderBodyPart part )
     {
         var source = part.Source;
         var live = source.SceneModel;
@@ -29621,9 +29621,9 @@ internal sealed class NLWRidingPose
     private SkinnedModelRenderer _rider;
     private NLWGrip _left;
     private NLWGrip _right;
-    private RidingArm _leftArm;
-    private RidingArm _rightArm;
-    private sealed class RidingArm
+    private NLWRidingArm _leftArm;
+    private NLWRidingArm _rightArm;
+    private sealed class NLWRidingArm
     {
         private readonly string _suffix;
         private readonly float _side;
@@ -29631,7 +29631,7 @@ internal sealed class NLWRidingPose
         private GameObject _hand;
         private Rotation _oldUpper;
         private Rotation _oldHand;
-        public RidingArm(string suffix,float side)
+        public NLWRidingArm(string suffix,float side)
         {
             _suffix=suffix;
             _side=side;
@@ -29687,8 +29687,8 @@ internal sealed class NLWRidingPose
         _right ??= NLWGrip.Create(renderer,false);
         if(craft.IsBike || craft.IsQuad || craft.FlightView)
         {
-            _leftArm ??= new RidingArm("L",1f);
-            _rightArm ??= new RidingArm("R",-1f);
+            _leftArm ??= new NLWRidingArm("L",1f);
+            _rightArm ??= new NLWRidingArm("R",-1f);
         }
         var turn=craft.Fork.IsValid()?craft.Fork.LocalRotation:Rotation.Identity;
         var pivot=craft.Fork.IsValid()?craft.Fork.LocalPosition:Vector3.Zero;

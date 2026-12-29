@@ -6,9 +6,13 @@ Northline adds 170 vehicles, a fuel pump and two service lifts to Sandbox in s&b
 
 ## Source snapshot
 
-**Workshop release 2026-12-29** (UTC+03:00) · Steam manifest `4756727196723926672` · Tested with s&box 26.12.26
+**Workshop release 2026-12-29** (UTC+03:00) · Steam manifest `233049632400148664` · Tested with s&box 26.12.26
 
-**First-person view with custom characters**
+**Compatibility with other Sandbox add-ons**
+
+Northline now uses unique names for its internal rider and weapon classes. This fixes a `Duplicate type declaration` error that could prevent other add-ons from loading. Restart the Sandbox session after Steam downloads the update. Existing vehicle projects need no changes.
+
+**First-person view with custom characters** · Steam manifest `4756727196723926672`
 
 Hair, ears and other parts of custom player models stay out of the driver’s and passengers’ view. Northline uses a single seated pose in the cabin and restores your first-person settings when you get out. This update adds compatibility with PICASSO, Legs for Sandbox and Modular Player Model Changer. Thanks to [Blackterio](https://github.com/Blackterio) for [PR #16](https://github.com/dispersivia-oss/northline-devkit/pull/16).
 
