@@ -6,9 +6,13 @@ Northline adds 170 vehicles, a fuel pump and two service lifts to Sandbox in s&b
 
 ## Source snapshot
 
-**Workshop release 2026-12-29** (UTC+03:00) · Steam manifest `233049632400148664` · Tested with s&box 26.12.26
+**Workshop release 2027-01-01** (UTC+03:00) · Steam manifest `4423393428489188906` · Tested with s&box 26.12.26
 
-**Compatibility with other Sandbox add-ons**
+**Compact I4 1.6 engine swap**
+
+On the workshop lift, open **Engine and gearbox** and choose **I4 1.6**. This 118 kg inline-four delivers 130 hp and 148 Nm, with a 7,700 rpm redline. The 16-valve model has a single throttle body, a removable intake and a dedicated supercharger adapter. Select **Listen to engine** to preview the sound mix, which includes 4A-GE exhaust recordings. Existing saves and factory engine choices stay the same.
+
+**Compatibility with other Sandbox add-ons** · Steam manifest `233049632400148664`
 
 Northline now uses unique names for its internal rider and weapon classes. This fixes a `Duplicate type declaration` error that could prevent other add-ons from loading. Restart the Sandbox session after Steam downloads the update. Existing vehicle projects need no changes.
 
@@ -326,7 +330,7 @@ Motorcycles have separate front and rear wheel settings. Spacers and hydraulics 
 - **Engine and gearbox → Engine parts.** Use **A/D** or **−/+** to upgrade the intake, fuel system, cams, pistons, block and cooling. Rotary engines use ports, rotors and a housing. A complete Pro set doubles the chosen engine’s output before boost and nitrous. Parts also change the vehicle’s mass. Resetting parts keeps the engine, induction and gearbox. Save the build in a vehicle preset.
 - **Engine and gearbox → Gearbox.** Pick Stock, Sport, Race, Long or Custom. Custom allows one to six forward gears plus reverse. Editing a seven- or eight-speed box keeps the first five gears and the highest gear. Returning to Stock restores every original ratio.
 - **Gear ratios.** Use **A/D** or **−/+** to change the final drive or a gear ratio by 0.01. Hold the full-throttle key (default **Shift**) for steps of 0.10. A higher ratio gives more wheel torque and less speed at the rev limit. The speed chart assumes no slip or air resistance. Save the active custom gearbox in a vehicle preset.
-- **Engine sound.** Use **Listen to engine** on the lift to preview a swap. The 12 car engines and three stock motorcycle profiles blend the original Northline loops with field recordings. The original tone leads at idle and on deceleration. The field recordings come forward as the engine revs higher. Each profile has six rev ranges, two deceleration layers, intake and mechanical detail. Engine swaps carry the same mix onto the road. The sound credits are in LICENSE.
+- **Engine sound.** Use **Listen to engine** on the lift to preview a swap. There are 13 car engines and three stock motorcycle profiles. Choose the compact I4 1.6 for a lighter swap with a single throttle body and a 7,700 rpm redline. Its sound combines 4A-GE exhaust recordings with other inline-four takes. Each profile has six rev ranges, two deceleration layers, intake and mechanical detail. Engine swaps carry the same mix onto the road. The sound credits are in LICENSE.
 - **Gear changes.** The driver reaches for the lever as a shift approaches. Power pauses while the lever crosses neutral. The gear display changes when the new gear engages. The driver and passengers hear the click in first person. The installed gearbox sets the duration of the throw, and the engine volume control also adjusts the click.
 - **Revving.** While stationary, hold **Space** and repeatedly press and release the throttle. The body rocks on the suspension, especially with a powerful engine. The rocking settles at steady RPM. The engine and accessories also rock around the crankshaft axis. Increasing power above stock raises engine pitch, especially at high RPM. You can hear this under **Listen to engine**.
 - **Drag launch.** Use rear-wheel drive, at least 820 hp without nitro and a Stage 3 supercharger. Under **Wheels and suspension → Tires → Tread**, select **Drag slick** on the rear. Set **Tire size** to 100% at the front and at least 112% at the rear. For other sizes, use a rear percentage at least 12% larger than the front. At rest, hold **Space** and apply full throttle, normally **Shift + W**. At 90–100% of the rev limit, release only **Space**. More RPM and power lift the front higher. More power sustains the wheelie longer. Easing off the throttle brings the front down sooner.

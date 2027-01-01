@@ -19744,7 +19744,7 @@ public sealed class NorthlineService : Component
 	private float _factoryMass;
 	private float FactoryMotorKg()
 	{
-		if(_fit<=0f && _stockSoundProfile>=12)return _stockSoundProfile==14?35f:70f;
+		if(_fit<=0f && _stockSoundProfile>=_blocks.Length)return _stockSoundProfile==_blocks.Length+2?35f:70f;
 		if(_fit<=0f && _stockSoundProfile>=0)return _motorKg[_stockSoundProfile];
 		return _motorKg[_factory];
 	}
@@ -20064,7 +20064,7 @@ public sealed class NorthlineService : Component
 	internal float EnginePitch(float rev)
 	{
 		int profile=LayerProfile;
-		var original=profile>=12?1f:_pitch[profile]*(OpenDukes && EngineIndex==2 ? .84f : 1f);
+		var original=profile>=_blocks.Length?1f:_pitch[profile]*(OpenDukes && EngineIndex==2 ? .84f : 1f);
 		if(!_car.IsValid() || _car.Handling==null || (Cylinders==0 && Induction==0 && _car.EngineTorqueScale<=1f))return original;
 		if(_stockHp<=0f || _pitchMotor!=Cylinders)
 		{
@@ -20080,12 +20080,13 @@ public sealed class NorthlineService : Component
 		int i=LayerProfile;
 		if(band=="dynamo" || band=="turbine")
 			return TimeMotor ? SoundFile.Load(band=="dynamo"?"sounds/nlw/craft/nlw_dynamo.vsnd":"sounds/nlw/craft/nlw_turbine.vsnd") : null;
-		if(i<12 && band=="throttle_low")band=_coastClips[i];
-		string folder=i==12?"bikes/twin":i==13?"bikes/four":i==14?"bikes/single":_clips[i];
+		int bike=i-_blocks.Length;
+		if(bike<0 && band=="throttle_low")band=_coastClips[i];
+		string folder=bike==0?"bikes/twin":bike==1?"bikes/four":bike==2?"bikes/single":_clips[i];
 		var file=SoundFile.Load("sounds/nlw/"+folder+"/"+band+".vsnd");
 		return file.IsValid()?file:factory;
 	}
-	internal bool HasLayers => LayerProfile>=0 && LayerProfile<15;
+	internal bool HasLayers => LayerProfile>=0 && LayerProfile<_blocks.Length+3;
 
 	private float LayerGrid(float rev)
 	{
@@ -20095,14 +20096,15 @@ public sealed class NorthlineService : Component
 	}
 
 	private static readonly float[] _soundIdle=new float[]{
-		800f,760f,750f,890f,750f,750f,930f,775f,720f,675f,750f,930f,1350f,1350f,1350f};
+		800f,760f,750f,890f,750f,750f,930f,775f,720f,675f,750f,930f,850f};
 	private float LayerSpeed(float grid)
 	{
 		int i=LayerProfile;
 		if(i==2 || i==5 || i==10)return grid;
-		float idle=_soundIdle[i];
-		float limit=i==12?7000f:i==13?13200f:i==14?10300f:_limit[i];
-		return (idle+(limit-idle)*((grid-750f)/6350f))/(i>=12?1f:_pitch[i]);
+		int bike=i-_blocks.Length;
+		float idle=bike>=0?1350f:_soundIdle[i];
+		float limit=bike==0?7000f:bike==1?13200f:bike==2?10300f:_limit[i];
+		return (idle+(limit-idle)*((grid-750f)/6350f))/(bike>=0?1f:_pitch[i]);
 	}
 
 	internal float LayerReference(int band)
@@ -20121,8 +20123,9 @@ public sealed class NorthlineService : Component
 	internal float LayerDetailGain(int band,float rev,float breath)
 	{
 		int p=LayerProfile;
-		if(band==4)return (p==9 || p==14?.094f:.071f)+.035f*rev;
-		float intake=p==0 || p==6 || p==13?.162f:p==9 || p==12?.108f:.134f;
+		int bike=p-_blocks.Length;
+		if(band==4)return (p==9 || bike==2?.094f:.071f)+.035f*rev;
+		float intake=p==12?.185f:p==0 || p==6 || bike==1?.162f:p==9 || bike==0?.108f:.134f;
 		return breath*(.094f+intake*rev);
 	}
 
@@ -20271,24 +20274,24 @@ public sealed class NorthlineService : Component
 		}
 	}
 
-			private static readonly string[] _blocks=new string[] { "i4", "i6", "classic", "v10", "v6", "sport", "rotary", "flat", "v12", "diesel", "gt", "r" };
-	private static readonly string[] _banks=new string[] { "I4 2.0", "I6 3.0", "V8 6.4", "V10 5.2", "V6 3.5", "V8 5.0", NLWText.Get("nlw.ui.f50338c0b1c7"), "B4 2.5", "V12 6.0", "I6 6.7 D", "V8 4.2 GT", "V12 6.5 R" };
-	private static readonly string[] _clips=new string[] { "sedans/warrener", "sedans/tailgater", "streams/dukes", "sports/infernus", "sedans/granger", "streams/gauntlet_classic", "sports/rotary", "sports/monstrociti", "streams/marshall", "streams/hauler", "streams/impaler_lx", "streams/stallion" };
-	private static readonly string[] _coastClips=new string[] { "throttle_low", "throttle_low", "throttle_low", "throttle_low", "throttle_low", "throttle_low", "throttle_low", "throttle_low", "throttle_low", "mid", "throttle_low", "throttle_low" };
-	private static readonly float[] _pitch=new float[] { 1.06f, 0.96f, 0.96f, 1.08f, 1.09f, 1.03f, 1f, 0.89f, 1.17f, 0.98f, 1.19f, 1.29f };
-	private static readonly float[] _motorKg=new float[] { 145f, 190f, 260f, 230f, 175f, 215f, 115f, 165f, 295f, 480f, 200f, 270f };
-	private static readonly float[] _peakNm=new float[] { 205f, 360f, 630f, 575f, 345f, 560f, 217f, 310f, 685f, 1120f, 465f, 740f };
-	private static readonly float[] _inertia=new float[] { 0.84f, 1f, 1.24f, 0.91f, 0.98f, 1.02f, 0.65f, 0.92f, 1.08f, 1.55f, 0.87f, 1.01f };
-	private static readonly float[] _shake=new float[] { 1f, 0.61f, 1.17f, 0.76f, 0.85f, 0.92f, 0.48f, 0.89f, 0.54f, 1.41f, 0.82f, 0.51f };
-	private static readonly float[] _limit=new float[] { 7400f, 7100f, 5900f, 8350f, 6700f, 7500f, 9000f, 6800f, 7900f, 4200f, 8400f, 8950f };
-	private static readonly float[] _motorIdle=new float[] { 800f, 760f, 690f, 860f, 750f, 780f, 950f, 790f, 800f, 680f, 840f, 880f };
-	private static readonly float[] _peakRpm=new float[] { 5100f, 4000f, 3900f, 6400f, 4500f, 4900f, 6000f, 3950f, 5500f, 2000f, 6100f, 6750f };
-	private static readonly float[] _idleNm=new float[] { 112f, 215f, 344f, 270f, 196f, 301f, 92f, 166f, 375f, 711f, 220f, 358f };
-	private static readonly float[] _limitNm=new float[] { 175f, 298f, 520f, 507f, 292f, 469f, 181f, 247f, 594f, 610f, 407f, 662f };
-	private static readonly float[] _idleFuel=new float[] { 1.3f, 1.8f, 2.6f, 2.5f, 1.9f, 2.3f, 1.6f, 1.7f, 3.2f, 2.5f, 2.1f, 3.4f };
-	private static readonly float[] _fullFuel=new float[] { 45f, 62f, 88f, 119f, 57f, 99f, 61f, 55f, 139f, 78f, 100f, 164f };
-	private static readonly Vector3[] _shaftPivots=new Vector3[]{new Vector3(14.55f,0f,-9f),new Vector3(17.55f,0f,-9f),new Vector3(14.55f,0f,-9f),new Vector3(15.55f,0f,-9f),new Vector3(12.55f,0f,-9f),new Vector3(14.55f,0f,-9f),new Vector3(10.55f,0f,-9f),new Vector3(12.05f,0f,-9f),new Vector3(17.55f,0f,-9f),new Vector3(17.55f,0f,-9f),new Vector3(14.55f,0f,-9f),new Vector3(17.55f,0f,-9f)};
-	private static readonly Vector2[] _turboSeats=new Vector2[]{new Vector2(14f,12.6f),new Vector2(16.4f,12.6f),new Vector2(12f,12f),new Vector2(13.2f,12f),new Vector2(10.7f,12f),new Vector2(12f,12f),new Vector2(8.5f,9.3f),new Vector2(9.2f,11.8f),new Vector2(15f,12f),new Vector2(14.5f,11f),new Vector2(12f,12f),new Vector2(15f,12f)};
+			private static readonly string[] _blocks=new string[] { "i4", "i6", "classic", "v10", "v6", "sport", "rotary", "flat", "v12", "diesel", "gt", "r", "compact16" };
+	private static readonly string[] _banks=new string[] { "I4 2.0", "I6 3.0", "V8 6.4", "V10 5.2", "V6 3.5", "V8 5.0", NLWText.Get("nlw.ui.f50338c0b1c7"), "B4 2.5", "V12 6.0", "I6 6.7 D", "V8 4.2 GT", "V12 6.5 R", "I4 1.6" };
+	private static readonly string[] _clips=new string[] { "sedans/warrener", "sedans/tailgater", "streams/dukes", "sports/infernus", "sedans/granger", "streams/gauntlet_classic", "sports/rotary", "sports/monstrociti", "streams/marshall", "streams/hauler", "streams/impaler_lx", "streams/stallion", "sedans/compact16" };
+	private static readonly string[] _coastClips=new string[] { "throttle_low", "throttle_low", "throttle_low", "throttle_low", "throttle_low", "throttle_low", "throttle_low", "throttle_low", "throttle_low", "mid", "throttle_low", "throttle_low", "throttle_low" };
+	private static readonly float[] _pitch=new float[] { 1.06f, 0.96f, 0.96f, 1.08f, 1.09f, 1.03f, 1f, 0.89f, 1.17f, 0.98f, 1.19f, 1.29f, 1f };
+	private static readonly float[] _motorKg=new float[] { 145f, 190f, 260f, 230f, 175f, 215f, 115f, 165f, 295f, 480f, 200f, 270f, 118f };
+	private static readonly float[] _peakNm=new float[] { 205f, 360f, 630f, 575f, 345f, 560f, 217f, 310f, 685f, 1120f, 465f, 740f, 148f };
+	private static readonly float[] _inertia=new float[] { 0.84f, 1f, 1.24f, 0.91f, 0.98f, 1.02f, 0.65f, 0.92f, 1.08f, 1.55f, 0.87f, 1.01f, 0.73f };
+	private static readonly float[] _shake=new float[] { 1f, 0.61f, 1.17f, 0.76f, 0.85f, 0.92f, 0.48f, 0.89f, 0.54f, 1.41f, 0.82f, 0.51f, 0.92f };
+	private static readonly float[] _limit=new float[] { 7400f, 7100f, 5900f, 8350f, 6700f, 7500f, 9000f, 6800f, 7900f, 4200f, 8400f, 8950f, 7700f };
+	private static readonly float[] _motorIdle=new float[] { 800f, 760f, 690f, 860f, 750f, 780f, 950f, 790f, 800f, 680f, 840f, 880f, 850f };
+	private static readonly float[] _peakRpm=new float[] { 5100f, 4000f, 3900f, 6400f, 4500f, 4900f, 6000f, 3950f, 5500f, 2000f, 6100f, 6750f, 5200f };
+	private static readonly float[] _idleNm=new float[] { 112f, 215f, 344f, 270f, 196f, 301f, 92f, 166f, 375f, 711f, 220f, 358f, 76f };
+	private static readonly float[] _limitNm=new float[] { 175f, 298f, 520f, 507f, 292f, 469f, 181f, 247f, 594f, 610f, 407f, 662f, 115f };
+	private static readonly float[] _idleFuel=new float[] { 1.3f, 1.8f, 2.6f, 2.5f, 1.9f, 2.3f, 1.6f, 1.7f, 3.2f, 2.5f, 2.1f, 3.4f, 1f };
+	private static readonly float[] _fullFuel=new float[] { 45f, 62f, 88f, 119f, 57f, 99f, 61f, 55f, 139f, 78f, 100f, 164f, 35f };
+	private static readonly Vector3[] _shaftPivots=new Vector3[]{new Vector3(14.55f,0f,-9f),new Vector3(17.55f,0f,-9f),new Vector3(14.55f,0f,-9f),new Vector3(15.55f,0f,-9f),new Vector3(12.55f,0f,-9f),new Vector3(14.55f,0f,-9f),new Vector3(10.55f,0f,-9f),new Vector3(12.05f,0f,-9f),new Vector3(17.55f,0f,-9f),new Vector3(17.55f,0f,-9f),new Vector3(14.55f,0f,-9f),new Vector3(17.55f,0f,-9f),new Vector3(12.05f,0f,-9f)};
+	private static readonly Vector2[] _turboSeats=new Vector2[]{new Vector2(14f,12.6f),new Vector2(16.4f,12.6f),new Vector2(12f,12f),new Vector2(13.2f,12f),new Vector2(10.7f,12f),new Vector2(12f,12f),new Vector2(8.5f,9.3f),new Vector2(9.2f,11.8f),new Vector2(15f,12f),new Vector2(14.5f,11f),new Vector2(12f,12f),new Vector2(15f,12f),new Vector2(11.5f,12.2f)};
 	[Property, Hide, Sync(SyncFlags.FromHost)] public int BlowerStyle {get;set;}
 	private static readonly string[] _blowerModels=new string[] {"blower","blower_scoop","blower_filter","blower_single","blower_triple"};
 	private int _shownBlower=-1;
@@ -20341,9 +20344,9 @@ public sealed class NorthlineService : Component
 		if(!_rig.IsValid() || !_rig.Model.IsValid())return;
 		string path=_rig.Model.ResourcePath;
 		if(path=="models/nlw_catalog/craft/nlw_cruiser_81_shell.vmdl" ||
-			path=="models/nlw_catalog/craft/nlw_patrol_m_8_shell.vmdl")_stockSoundProfile=12;
-		else if(path=="models/nlw_catalog/craft/nlw_r_9_shell.vmdl")_stockSoundProfile=13;
-		else if(path=="models/nlw_catalog/craft/nlw_trail_450_shell.vmdl")_stockSoundProfile=14;
+			path=="models/nlw_catalog/craft/nlw_patrol_m_8_shell.vmdl")_stockSoundProfile=_blocks.Length;
+		else if(path=="models/nlw_catalog/craft/nlw_r_9_shell.vmdl")_stockSoundProfile=_blocks.Length+1;
+		else if(path=="models/nlw_catalog/craft/nlw_trail_450_shell.vmdl")_stockSoundProfile=_blocks.Length+2;
 		else if(path=="models/nlw_catalog/craft/nlw_terminal_shell.vmdl" ||
 			path=="models/nlw_catalog/craft/nlw_rescue_12_shell.vmdl")_stockSoundProfile=9;
 		else if(path=="models/nlw_catalog/craft/nlw_esperanto_taxi_shell.vmdl")_stockSoundProfile=4;
@@ -30737,4 +30740,16 @@ https://freesound.org/people/kyles/sounds/450034/
 
 Onboard motocross exhaust by kyles
 https://freesound.org/people/kyles/sounds/450028/
+
+Northline I4 1.6 exhaust by qopsinonstudios on Freesound
+4A-GE Engine Loop 1 (CC0 1.0)
+https://freesound.org/people/qopsinonstudios/sounds/509626/
+https://creativecommons.org/publicdomain/zero/1.0/
+
+4A-GE Engine Starting and Loop (CC BY 4.0)
+https://freesound.org/people/qopsinonstudios/sounds/509628/
+https://creativecommons.org/licenses/by/4.0/
+
+Northline trimmed, resampled, pitch-aligned and equalized these excerpts,
+then mixed them with the Honda four-cylinder recordings credited above.
 */
